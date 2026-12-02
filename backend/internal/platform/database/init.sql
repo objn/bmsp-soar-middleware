@@ -39,3 +39,12 @@ CREATE TABLE IF NOT EXISTS bmsp_middleware_webhook_templates (
     endpoint_id UUID PRIMARY KEY REFERENCES bmsp_middleware_webhook_endpoints(id) ON DELETE CASCADE,
     source TEXT NOT NULL CHECK (octet_length(source) <= 32768)
 );
+CREATE TABLE IF NOT EXISTS bmsp_middleware_webhook_results (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    http_status INTEGER NOT NULL DEFAULT 0,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '24 hours')
+);
+CREATE INDEX IF NOT EXISTS bmsp_middleware_webhook_results_expiry_idx ON bmsp_middleware_webhook_results(expires_at);

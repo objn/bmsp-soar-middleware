@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="th" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>{{.Title}} · BMSP</title>
+<script nonce="{{.Nonce}}">
+(()=>{let theme='dark';try{theme=localStorage.getItem('bmsp-theme')==='light'?'light':'dark'}catch{}document.documentElement.dataset.theme=theme;
+document.addEventListener('DOMContentLoaded',()=>{const button=document.getElementById('theme');const label=()=>button.setAttribute('aria-label',document.documentElement.dataset.theme==='dark'?'เปลี่ยนเป็น Light mode':'เปลี่ยนเป็น Dark mode');label();button.addEventListener('click',()=>{const root=document.documentElement;root.dataset.transition='true';root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('bmsp-theme',root.dataset.theme)}catch{}label();setTimeout(()=>delete root.dataset.transition,350)});const time=document.querySelector('time');if(time){const date=new Date(time.dateTime);if(!isNaN(date))time.textContent=new Intl.DateTimeFormat('th-TH',{dateStyle:'medium',timeStyle:'medium'}).format(date)}})})();
+</script>
+<style>
+:root{color-scheme:dark;--page:#202022;--surface:#27272a;--field:#1c1c1f;--border:#414146;--text:#f4f4f5;--muted:#a1a1aa;--green:#75d9ab;--blue:#93c5fd;--yellow:#f5cc78;--red:#fb7185}
+:root[data-theme=light]{color-scheme:light;--page:#f7f7f9;--surface:#fff;--field:#f4f4f6;--border:#dedee5;--text:#202024;--muted:#686875;--green:#16734a;--blue:#245ca5;--yellow:#94600c;--red:#bd1636}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--page);color:var(--text);font:15px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}header{padding:24px 32px;display:flex;align-items:center;justify-content:space-between}.brand{display:flex;align-items:center;gap:12px}.logo{display:grid;place-items:center;background:#e31640;color:white;width:42px;height:44px;border-radius:10px;font-size:28px;font-weight:800}.brand strong{display:block;font-size:21px;line-height:1.2}.brand small{font-size:9px;letter-spacing:2px;color:var(--muted)}button{width:42px;height:42px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer;display:grid;place-items:center}button:focus-visible{outline:2px solid #e31640;outline-offset:3px}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7}.sun{display:none}[data-theme=light] .sun{display:block}[data-theme=light] .moon{display:none}main{max-width:640px;padding:28px 20px 60px;margin:2vh auto}.card{border:1px solid var(--border);border-radius:16px;background:var(--surface);padding:36px}.status-icon{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:30px;background:var(--field);border:1px solid currentColor;margin-bottom:24px;color:var(--yellow)}.success{color:var(--green)}.info{color:var(--blue)}.error{color:var(--red)}.eyebrow{color:#f33b60;font-size:11px;letter-spacing:2px;font-weight:700}h1{font-size:27px;line-height:1.4;margin:12px 0}p{color:var(--muted);margin:0 0 24px}.details{border-top:1px solid var(--border);padding-top:8px;margin-top:28px}dl{margin:0}dl>div{padding:13px 0;border-bottom:1px solid var(--border);display:grid;grid-template-columns:125px minmax(0,1fr);gap:12px}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:0}li+li{margin-top:5px}code{font:13px/1.6 ui-monospace,Consolas,monospace}.footnote{font-size:12px;text-align:center;margin-top:22px;color:var(--muted)}time{font-size:13px}.extra{font-size:12px;color:var(--muted)}
+@media(prefers-reduced-motion:no-preference){[data-transition] *,[data-transition] body{transition:background-color .3s,color .3s,border-color .3s}}@media(max-width:480px){header{padding:20px}.card{padding:24px}h1{font-size:23px}dl>div{grid-template-columns:1fr;gap:4px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="logo">B</span><div><strong>BMSP</strong><small>SOAR MIDDLEWARE</small></div></div><button id="theme" type="button" aria-label="เปลี่ยนธีม" title="Light / Dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button></header>
+<main><section class="card" aria-labelledby="result-title"><div class="status-icon {{.Tone}}" aria-hidden="true">{{.Icon}}</div><div class="eyebrow">WEBHOOK RESULT</div><h1 id="result-title">{{.Title}}</h1><p>{{.Message}}</p>
+<div class="details"><dl>
+{{if .Details.Customer}}<div><dt>Customer</dt><dd>{{.Details.Customer}}</dd></div>{{end}}
+{{if .Details.RequestID}}<div><dt>Request ID</dt><dd><code>{{.Details.RequestID}}</code></dd></div>{{end}}
+{{if .Details.Decision}}<div><dt>Decision</dt><dd>{{.Details.Decision}}</dd></div>{{end}}
+{{if .Details.IPs}}<div><dt>IP Address</dt><dd><ul>{{range .Details.IPs}}<li><code>{{.}}</code></li>{{end}}</ul>{{if .ExtraIPs}}<span class="extra">และอีก {{.ExtraIPs}} รายการ</span>{{end}}</dd></div>{{end}}
+{{if .Timestamp}}<div><dt>เวลารับคำขอ</dt><dd><time datetime="{{.Timestamp}}">{{.Timestamp}}</time></dd></div>{{end}}
+</dl></div></section><div class="footnote">BMSP SOAR Middleware · การรีเฟรชหน้าผลลัพธ์ไม่ส่ง Webhook ซ้ำ</div></main>
+</body></html>

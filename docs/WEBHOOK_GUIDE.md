@@ -14,6 +14,24 @@ Frontend สร้าง token 32 ตัวและ URL เมื่อกด�
 
 ## รับข้อมูล
 
+### หน้าผลลัพธ์สำหรับลูกค้า
+
+ใช้ลิงก์รับ Webhook เดิมได้ ระบบเลือกการตอบกลับจาก `Accept` โดยไม่ใช้ User-Agent:
+
+- `text/html` ที่มีความสำคัญสูงกว่า JSON (เช่นเปิดลิงก์ใน Browser) ประมวลผลคำขอก่อน แล้วตอบ `303 See Other` ไปหน้า `/webhook/results/<UUID>` ที่เปิดได้โดยไม่ต้อง Login
+- `application/json`, `*/*` หรือไม่มี `Accept` ยังตอบ JSON เดิม หากระบุ HTML และ JSON ด้วยความสำคัญเท่ากันอย่างชัดเจนจะเลือก JSON
+- หน้าแสดงผลแยกสถานะ `forwarded`, `captured`, `skipped`, `failed` และ `pending` โดย `pending` หมายถึงยังยืนยันผลไม่ได้
+
+หน้าแสดง Customer, Request ID, Decision, IP จากข้อมูลขาเข้า และเวลารับคำขอ ไม่แสดง token หรือการตั้งค่าปลายทาง รายการ IP แสดงสูงสุด 100 รายการพร้อมจำนวนที่เหลือ ข้อมูลข้อความที่แสดงจำกัดความยาว
+
+หน้าผลลัพธ์อ่านได้ 24 ชั่วโมง เก็บในฐานข้อมูลจึงยังเปิดได้หลัง Backend restart การรีเฟรช/เปิดหน้าผลลัพธ์ซ้ำไม่ส่ง Webhook ซ้ำ แต่การเปิด **ลิงก์รับ Webhook เดิม** อีกครั้งจะเป็นคำขอใหม่และอาจส่งซ้ำได้ หากส่งไม่สำเร็จหรือยังยืนยันผลไม่ได้ ให้ติดต่อผู้ดูแลก่อนส่งคำขอเดิมอีกครั้ง
+
+เมื่ออยู่หลัง reverse proxy เช่น `/mid/api/` ค่า `Location` ใช้ relative URL จึงพาไป `/mid/api/webhook/results/<UUID>` ผ่าน location เดิมได้ ไม่ต้องเพิ่ม Nginx location หน้าเว็บนี้มีธีมมืดเป็นค่าเริ่มต้นและปุ่มสลับธีม
+
+หาก token/ข้อมูลไม่ถูกต้อง หรือฐานข้อมูลไม่พร้อมก่อนเริ่มประมวลผล Browser จะเห็นหน้าแจ้งข้อผิดพลาดโดยตรงและยังไม่มีการส่งต่อ หากบันทึกผลหลังประมวลผลไม่ได้ หน้าผลลัพธ์จะคงสถานะ `pending` แทนการแจ้งว่าสำเร็จ
+
+### Payload ขาเข้า
+
 ```http
 GET /webhook?token=<KEY>&event=alert&severity=critical
 ```
@@ -81,6 +99,7 @@ Webhook `id` และ sample `endpoint_id` เป็น UUID v4 ใหม่ส
 - `bmsp_middleware_webhook_endpoints`: key และ config
 - `bmsp_middleware_webhook_samples`: sample ล่าสุดต่อ key ลบตามเมื่อ key ถูกลบ
 - `bmsp_middleware_webhook_templates`: ต้นฉบับ JSONC พร้อม comment/format อ้างอิง endpoint UUID และลบตามเมื่อผู้ใช้ลบ Webhook สร้างด้วย init.sql โดยไม่ ALTER ตารางเดิม
+- `bmsp_middleware_webhook_results`: ผลคำขอสำหรับ Browser ใช้ UUID สุ่ม เก็บเฉพาะสถานะและรายละเอียดที่แสดง อ่านได้ 24 ชั่วโมง เก็บโดยไม่ผูกกับบัญชี Login และทยอยลบผลหมดอายุเมื่อมีคำขอ HTML ใหม่ สร้างด้วย init.sql โดยไม่แก้ตารางเดิม
 - `bmsp_middleware_users` และ `bmsp_middleware_sessions`: บัญชีและ session สำหรับ Login/RBAC
 
 Database ตาม DATABASE_URL ต้องมีอยู่และให้สิทธิ์ CREATE/ALTER ไม่สร้าง database container เพิ่ม คำสั่ง init ด้วยตนเองยังใช้ `go run ./cmd/migrate` จาก backend ได้

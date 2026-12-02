@@ -21,7 +21,7 @@ type Handler struct{ service *Service }
 
 func NewHandler(service *Service) *Handler { return &Handler{service} }
 
-func (h *Handler) Receive(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) receiveJSON(w http.ResponseWriter, r *http.Request) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		response.Error(w, 400, "invalid query parameters")

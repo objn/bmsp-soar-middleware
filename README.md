@@ -230,6 +230,15 @@ Comment มีสีแยกใน editor เก็บไว้เมื่อ�
 
 ระบบภายนอกเรียก `/webhook?token=...` ได้โดยไม่ต้อง Login ใช้ token ของ Webhook นั้น
 
+ระบบแยกผลตอบกลับด้วย `Accept`:
+
+- เปิดลิงก์ผ่าน Browser (`Accept` เลือก HTML) → ส่งข้อมูลก่อน แล้ว redirect `303` ไปหน้าผลลัพธ์โดยไม่ต้อง Login แสดงผลการส่งพร้อม Customer, Request ID, Decision และ IP ที่ได้รับ
+- เรียกผ่าน API ด้วย `Accept: application/json`, `*/*` หรือไม่ส่ง `Accept` → ได้ JSON ตามเดิม หากเลือก HTML และ JSON เท่ากันอย่างชัดเจนจะได้ JSON
+
+หน้าผลลัพธ์อยู่ที่ `/webhook/results/<UUID>` อ่านได้ 24 ชั่วโมง รีเฟรชได้โดยไม่ส่งซ้ำ ผลยังอยู่หลัง Backend restart ส่วนการเปิดลิงก์ `/webhook?token=...` เดิมซ้ำเป็นการส่งใหม่ หากผลไม่สำเร็จหรือยังยืนยันไม่ได้ให้ติดต่อผู้ดูแลก่อนส่งซ้ำ เมื่อ deploy ใต้ `/mid/api/` ระบบคง prefix นี้ใน redirect ให้อัตโนมัติ
+
+Backend สร้างตาราง `bmsp_middleware_webhook_results` เพิ่มผ่าน init เดิมโดยไม่แก้ไขตารางหรือ Webhook ที่บันทึกอยู่ ดูรายละเอียดใน [Webhook Guide](docs/WEBHOOK_GUIDE.md)
+
 ตัวอย่าง GET ด้วย PowerShell (เปลี่ยน `<TOKEN>`):
 
 ```powershell

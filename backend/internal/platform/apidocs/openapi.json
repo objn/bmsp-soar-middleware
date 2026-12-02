@@ -65,7 +65,7 @@
           "Webhook"
         ],
         "summary": "Receive a GET webhook",
-        "description": "Receives token in query. Other query fields form the input JSON. If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration.",
+        "description": "Receives token in query. Other query fields form the input JSON. If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery.",
         "operationId": "receiveGetWebhook",
         "parameters": [
           {
@@ -86,6 +86,18 @@
           "200": {
             "$ref": "#/components/responses/WebhookReceived"
           },
+          "303": {
+            "description": "HTML clients: processing completed or failed; follow Location with GET to view the saved result. Results expire after 24 hours.",
+            "headers": {
+              "Location": {
+                "description": "Relative URL preserving any reverse proxy prefix",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "webhook/results/72aa728c-67cd-4ee0-9361-9b22f452643e"
+              }
+            }
+          },
           "400": {
             "description": "Missing, empty or repeated token; malformed query or unreadable body",
             "content": {
@@ -95,6 +107,11 @@
                 },
                 "example": {
                   "error": "exactly one non-empty token query parameter is required"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -108,6 +125,11 @@
                 },
                 "example": {
                   "error": "invalid webhook token"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -151,6 +173,11 @@
                 "example": {
                   "error": "webhook database unavailable; check connection and migration"
                 }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -161,7 +188,7 @@
           "Webhook"
         ],
         "summary": "Receive a POST webhook",
-        "description": "Receives token in query. HTTP body is the input (maximum 1 MiB). If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration.",
+        "description": "Receives token in query. HTTP body is the input (maximum 1 MiB). If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery.",
         "operationId": "receivePostWebhook",
         "requestBody": {
           "required": false,
@@ -191,6 +218,18 @@
           "200": {
             "$ref": "#/components/responses/WebhookReceived"
           },
+          "303": {
+            "description": "HTML clients: processing completed or failed; follow Location with GET to view the saved result. Results expire after 24 hours.",
+            "headers": {
+              "Location": {
+                "description": "Relative URL preserving any reverse proxy prefix",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "webhook/results/72aa728c-67cd-4ee0-9361-9b22f452643e"
+              }
+            }
+          },
           "400": {
             "description": "Missing, empty or repeated token; malformed query or unreadable body",
             "content": {
@@ -200,6 +239,11 @@
                 },
                 "example": {
                   "error": "exactly one non-empty token query parameter is required"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -213,6 +257,11 @@
                 },
                 "example": {
                   "error": "invalid webhook token"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -229,6 +278,11 @@
                 },
                 "example": {
                   "error": "webhook body exceeds 1 MiB"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -268,6 +322,11 @@
                 },
                 "example": {
                   "error": "webhook database unavailable; check connection and migration"
+                }
+              },
+              "text/html": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1468,6 +1527,60 @@
           },
           "503": {
             "description": "SETUP_SECRET not configured or database unavailable"
+          }
+        }
+      }
+    },
+    "/webhook/results/{id}": {
+      "get": {
+        "tags": [
+          "Webhook"
+        ],
+        "summary": "View a public webhook result",
+        "operationId": "getWebhookResult",
+        "description": "Read-only HTML receipt, available without login for 24 hours. Refreshing or reopening this page never forwards a webhook. Shows only whitelisted input details and the delivery state; does not reveal tokens or destination configuration. Unknown and expired IDs return 404. An unconfirmed pending result must not be treated as success.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result page: forwarded, captured, skipped, failed, or pending",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, invalid, or expired result",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Result storage unavailable; refreshing this receipt is safe",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

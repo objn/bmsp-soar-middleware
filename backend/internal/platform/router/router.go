@@ -23,6 +23,7 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 
 	r.Get("/webhook", webhooks.Receive)
 	r.Post("/webhook", webhooks.Receive)
+	r.Get("/webhook/results/{id}", webhooks.Result)
 	r.Route("/api/v1", func(api chi.Router) {
 		api.Use(accounts.Safety)
 		api.Get("/auth/status", accounts.Status)
