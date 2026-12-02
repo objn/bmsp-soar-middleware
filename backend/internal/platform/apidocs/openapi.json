@@ -1,0 +1,112 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "BMSP SOAR Middleware API",
+    "version": "0.1.0",
+    "description": "Go API for receiving webhooks. Webhooks are acknowledged only: payloads are not stored, processed, forwarded, or signature-verified. CORS permits all origins; OPTIONS preflight requests return 204."
+  },
+  "servers": [{ "url": "/", "description": "Current API server" }],
+  "tags": [
+    { "name": "Health", "description": "HTTP server liveness" },
+    { "name": "Webhook", "description": "Receive GET and POST webhooks" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Check API liveness",
+        "description": "Used by Docker health checks. Does not check database connectivity.",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "HTTP server is running",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" },
+                "example": { "status": "ok" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhook": {
+      "get": {
+        "tags": ["Webhook"],
+        "summary": "Receive a GET webhook",
+        "description": "Accepts arbitrary query parameters. The event parameter below is an optional example. Query values are currently acknowledged without storage or processing.",
+        "operationId": "receiveGetWebhook",
+        "parameters": [{
+          "name": "event",
+          "in": "query",
+          "required": false,
+          "description": "Example event query parameter",
+          "schema": { "type": "string" },
+          "example": "test"
+        }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/WebhookReceived" }
+        }
+      },
+      "post": {
+        "tags": ["Webhook"],
+        "summary": "Receive a POST webhook",
+        "description": "Accepts any content type or an empty body. The request body is read and discarded. Maximum body size is 1 MiB (1,048,576 bytes). JSON is not validated by this endpoint.",
+        "operationId": "receivePostWebhook",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": { "schema": {}, "example": { "event": "test", "source": "swagger" } },
+            "text/plain": { "schema": { "type": "string" }, "example": "test webhook" },
+            "*/*": { "schema": { "type": "string", "format": "binary" } }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/WebhookReceived" },
+          "400": {
+            "description": "Could not read the request body",
+            "content": { "application/json": {
+              "schema": { "$ref": "#/components/schemas/ErrorResponse" },
+              "example": { "error": "could not read webhook body" }
+            } }
+          },
+          "413": {
+            "description": "Request body exceeds 1 MiB",
+            "content": { "application/json": {
+              "schema": { "$ref": "#/components/schemas/ErrorResponse" },
+              "example": { "error": "webhook body exceeds 1 MiB" }
+            } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "required": ["status"],
+        "properties": { "status": { "type": "string", "enum": ["ok"] } }
+      },
+      "WebhookResponse": {
+        "type": "object",
+        "required": ["status"],
+        "properties": { "status": { "type": "string", "enum": ["received"] } }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error"],
+        "properties": { "error": { "type": "string" } }
+      }
+    },
+    "responses": {
+      "WebhookReceived": {
+        "description": "Webhook received without further processing",
+        "content": { "application/json": {
+          "schema": { "$ref": "#/components/schemas/WebhookResponse" },
+          "example": { "status": "received" }
+        } }
+      }
+    }
+  }
+}

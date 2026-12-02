@@ -17,10 +17,18 @@ type Config struct {
 	DatabaseURL string
 }
 
-// Load preserves runtime environment variables when loading the local .env.
+// Load finds the root .env when running from the repository root or backend.
+// Runtime environment variables take precedence over file values.
 func Load() (Config, error) {
-	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return Config{}, fmt.Errorf("load .env: %w", err)
+	for _, path := range []string{".env", "../.env"} {
+		err := godotenv.Load(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return Config{}, fmt.Errorf("load .env: %w", err)
+		}
+		break
 	}
 	cfg := Config{
 		AppEnv:      strings.TrimSpace(os.Getenv("APP_ENV")),

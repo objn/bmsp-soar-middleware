@@ -1,15 +1,29 @@
+name: bmsp-soar
+
 services:
   api:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
-    env_file:
-      - .env
     environment:
+      APP_ENV: "${APP_ENV:-development}"
       PORT: "${PORT:?Set PORT in .env}"
+      DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL in .env}"
     ports:
       - "${PORT:?Set PORT in .env}:${PORT:?Set PORT in .env}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
     stop_grace_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: "${VITE_API_BASE_URL:?Set VITE_API_BASE_URL in .env}"
+    environment:
+      PORT: "${FRONTEND_PORT:?Set FRONTEND_PORT in .env}"
+    ports:
+      - "${FRONTEND_PORT:?Set FRONTEND_PORT in .env}:${FRONTEND_PORT:?Set FRONTEND_PORT in .env}"
+    restart: unless-stopped

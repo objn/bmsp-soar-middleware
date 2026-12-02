@@ -17,3 +17,6 @@ coverage.xml
 profile.cov
 go.work
 go.work.sum
+node_modules/
+dist/
+*.log

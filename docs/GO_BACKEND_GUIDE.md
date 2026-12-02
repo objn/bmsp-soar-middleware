@@ -5,20 +5,18 @@
 ## 1. โครงสร้างโปรเจกต์
 
 ```text
-bmsp-soar-middleware/
+backend/
 ├── cmd/api/main.go                 # ประกอบ dependencies และ graceful shutdown
 ├── internal/
 │   ├── config/                     # โหลด .env และตรวจ PORT / DATABASE_URL
-│   └── platform/
+│   ├── platform/
 │   │   ├── database/               # PostgreSQL connection pool
+│   │   ├── apidocs/                # OpenAPI spec และ Swagger UI ที่ embed ใน binary
 │   │   ├── response/               # JSON response/error
 │   │   └── router/                 # routes, CORS, request ID, logging, recovery
-├── docs/GO_BACKEND_GUIDE.md
-├── .env.example
-├── .gitignore
+│   └── modules/webhook/handler.go   # รับ GET/POST webhook
 ├── .dockerignore
 ├── Dockerfile
-├── docker-compose.yml
 ├── go.mod
 ├── go.sum
 └── README.md
@@ -30,6 +28,8 @@ bmsp-soar-middleware/
 
 ## 2. Setup และ configuration
 
+คำสั่ง Go ในคู่มือนี้ให้รันจากโฟลเดอร์ `backend` (ใช้ `cd backend` ก่อน) ส่วนคำสั่ง Docker Compose ให้รันจาก root ของ repository ส่วน Frontend แยกอยู่ใน `frontend` ดู [คู่มือ Frontend](../frontend/README.md) และ [README หลัก](../README.md) แต่ละฝั่งมี Dockerfile ของตัวเอง ส่วน `.env`, `.env.example` และ `docker-compose.yml` ใช้ร่วมกันที่ root
+
 ต้องมี Go 1.27 ขึ้นไปตาม `go.mod` และ PostgreSQL ภายนอก สำหรับ container ต้องมี Docker Engine/Desktop และ Compose
 
 ```sh
@@ -37,18 +37,20 @@ go version
 go mod download
 ```
 
-คัดลอก `.env.example` เป็น `.env` เฉพาะกรณียังไม่มีไฟล์:
+คัดลอก `.env.example` ที่ root เป็น `.env` เฉพาะกรณียังไม่มีไฟล์ โดยรันจาก backend:
 
 ```sh
-cp .env.example .env
+cp ../.env.example ../.env
 ```
 
-PowerShell ใช้ `Copy-Item .env.example .env` แทน แล้วแก้ค่า:
+PowerShell ใช้ `Copy-Item ../.env.example ../.env` แทน แล้วแก้ค่า:
 
 ```env
 APP_ENV=development
 PORT=8080
 DATABASE_URL=postgres://app:password@host.docker.internal:5432/bmsp_soar?sslmode=disable
+FRONTEND_PORT=5173
+VITE_API_BASE_URL=http://localhost:8080
 ```
 
 | Variable | ข้อกำหนด |
@@ -57,7 +59,7 @@ DATABASE_URL=postgres://app:password@host.docker.internal:5432/bmsp_soar?sslmode
 | `PORT` | required, เลข 1–65535; ใช้ HTTP listener และ Compose port mapping |
 | `DATABASE_URL` | required, URL scheme `postgres` หรือ `postgresql` พร้อม hostname |
 
-แอปอ่าน `.env` จาก working directory ผ่าน godotenv โดยไม่ทับ environment ที่ตั้งไว้แล้ว จึงใช้ได้ทั้ง `go run`, binary และ container ห้าม commit secret จริง `.env` ถูก exclude จาก Git และ Docker build context
+แอปอ่าน `.env` ที่ root ผ่าน godotenv โดยค้นจาก working directory และ fallback ไป parent เมื่อรันจาก backend โดยไม่ทับ environment ที่ตั้งไว้แล้ว จึงใช้ได้ทั้ง `go run`, binary และ container ห้าม commit secret จริง `.env` ถูก exclude จาก Git และ Docker build context
 
 รัน local ใช้ hostname ที่เครื่องเข้าถึงได้ เช่น `localhost` ส่วน container ที่เชื่อม DB บน host ใช้ `host.docker.internal` (Compose กำหนด host gateway ไว้แล้ว) ถ้าเป็น remote DB ใช้ hostname จริง และตั้ง SSL ตาม environment
 
@@ -74,7 +76,7 @@ go build -o bin/api ./cmd/api
 ./bin/api
 ```
 
-Windows ใช้ `go build -o bin/api.exe ./cmd/api` และ `./bin/api.exe` โดยรันจาก project root เพื่อโหลด `.env`
+Windows ใช้ `go build -o bin/api.exe ./cmd/api` และ `./bin/api.exe` โดยรันจากโฟลเดอร์ `backend` เพื่อโหลด `.env`
 
 ### Docker Compose
 
@@ -84,32 +86,40 @@ docker compose logs -f api
 docker compose down
 ```
 
-Compose มี service `api` เท่านั้น ไม่มี database service อ่าน `.env` ผ่าน `env_file` และ publish `${PORT}:${PORT}` ต้องกำหนด `PORT` ก่อนรัน หาก export `PORT` ใน shell ค่านั้นจะใช้ทั้ง mapping และ container
+Compose รวม `api` และ `frontend` ไม่มี database service อ่าน `.env` ที่ root อัตโนมัติ Backend ใช้ `PORT` และ frontend ใช้ `FRONTEND_PORT` ทั้ง listener และ port mapping ส่ง database credentials ให้ API เท่านั้น ต้องกำหนด port ทั้งสองไม่ซ้ำกัน
 
 Dockerfile ใช้ multi-stage build (`golang:1.27-alpine` → `alpine:3.23`), static Go binary, CA certificates และ non-root user ส่ง config ตอน runtime ไม่มี credential ฝังใน image
 
-หากใช้ `docker run` โดยตรง ให้ส่ง `--env-file .env` และ `-p <PORT>:<PORT>` ตามค่าที่ตั้งไว้ เพิ่ม `--add-host host.docker.internal:host-gateway` หาก DB อยู่บน host
+หากใช้ `docker run` โดยตรง ให้ส่ง `--env-file ../.env` และ `-p <PORT>:<PORT>` ตามค่าที่ตั้งไว้ เพิ่ม `--add-host host.docker.internal:host-gateway` หาก DB อยู่บน host
 
 ### Endpoints และ CORS
 
 | Method | Path | Result |
 | --- | --- | --- |
 | GET | `/health` | `200 {"status":"ok"}` ไม่ตรวจ DB |
+| GET | `/webhook` | รับ webhook ผ่าน query parameters ตอบ `200 {"status":"received"}` |
+| POST | `/webhook` | รับ webhook ผ่าน body ตอบ `200 {"status":"received"}` |
 | OPTIONS | ทุก path | `204` สำหรับ CORS preflight |
+| GET | `/docs/` | Swagger UI พร้อม Try it out |
+| GET | `/docs/openapi.json` | OpenAPI 3.0.3 specification |
 
 ```sh
 curl http://localhost:8080/health
+curl "http://localhost:8080/webhook?event=test"
+curl -X POST http://localhost:8080/webhook -H 'Content-Type: application/json' -d '{"event":"test"}'
 ```
 
 เปลี่ยน `8080` ตาม `PORT` Error ใช้รูปแบบ `{"error":"message"}` route ที่ไม่มีตอบ `404` และ method ที่ไม่รองรับตอบ `405`
 
 CORS อนุญาตทุก origin (`Access-Control-Allow-Origin: *`) ทุก method/header ที่ร้องขอ รวม `Authorization` โดยสะท้อน requested method/header ใน preflight ไม่เปิด cookie credentials แบบ cross-origin เพราะใช้ wildcard origin
 
-มีเฉพาะ `GET /health` สำหรับ Docker healthcheck ยังไม่มี business API แอปเตรียม database pool จาก `DATABASE_URL` โดยไม่ ping หรือแก้ schema ตอนเริ่ม `/health` ตรวจเฉพาะ HTTP server ไม่ตรวจ DB
+`GET /health` ใช้สำหรับ Docker healthcheck ส่วน `GET /webhook` และ `POST /webhook` ใช้รับ webhook โดยยังไม่บันทึก ประมวลผล ส่งต่อข้อมูล หรือตรวจ signature เพิ่ม logic ต่อที่ `internal/modules/webhook/handler.go` ได้ โดยอ่าน GET query ผ่าน `r.URL.Query()` ส่วน POST ปัจจุบันอ่านแล้วทิ้ง รองรับทุก content type และ body ว่าง จำกัด POST body ที่ 1 MiB (เกินตอบ `413`, อ่านไม่สำเร็จตอบ `400`)
+
+แอปเตรียม database pool จาก `DATABASE_URL` โดยไม่ ping หรือแก้ schema ตอนเริ่ม `/health` ตรวจเฉพาะ HTTP server ไม่ตรวจ DB
 
 ## 4. Database และ migrations
 
-เชื่อมต่อ PostgreSQL ตาม DATABASE_URL ใน .env โดย base นี้ยังไม่มี schema, migration หรือ seed ข้อมูล เมื่อเพิ่ม API ที่ใช้ DB ให้สร้าง migration ตาม schema จริงและใช้ migration tool ของทีม ไม่มีการรัน migration อัตโนมัติ
+เชื่อมต่อ PostgreSQL ตาม `DATABASE_URL` ใน `.env` ที่ root โดย base นี้ยังไม่มี schema, migration หรือ seed ข้อมูล เมื่อเพิ่ม API ที่ใช้ DB ให้สร้าง migration ตาม schema จริงและใช้ migration tool ของทีม ไม่มีการรัน migration อัตโนมัติ
 
 ## 5. เพิ่ม API ตาม resource/table
 
@@ -120,8 +130,9 @@ CORS อนุญาตทุก origin (`Access-Control-Allow-Origin: *`) ท�
 3. เพิ่ม `repository.go` รับ `*sql.DB` ใช้ `QueryRowContext`/`ExecContext` พร้อม SQL placeholders `$1`, `$2` ห้ามต่อ input ลง query
 4. เพิ่ม `service.go` รับ repository interface เพื่อ validate input และทดสอบโดยไม่ต้องเชื่อม DB
 5. เพิ่ม `handler.go` parse path parameter ด้วย `chi.URLParam`, ตั้ง context timeout, เรียก service แล้วตอบผ่าน `response.JSON`/`response.Error`
-6. ประกอบ `repository → service → handler` ใน `cmd/api/main.go` ส่ง handler เข้า router และลงทะเบียน route ภายใต้ `/api/v1`
-7. เพิ่ม tests สำหรับ validation, not found, database error และ response ที่จำเป็น พร้อมปรับเอกสาร
+6. ประกอบ `repository → service → handler` ใน `cmd/api/main.go` (ภายใน `backend`) ส่ง handler เข้า router และลงทะเบียน route ภายใต้ `/api/v1`
+7. ปรับ `backend/internal/platform/apidocs/openapi.json` (path จาก root) ให้ตรงกับ method/path/request/response แล้ว rebuild Backend เปิด `/docs/` เพื่อดูเอกสารและ Try it out ไม่ต้องรัน swag CLI เพราะใช้ spec แบบเขียนโดยตรงและ embed ใน binary พร้อม UI assets
+8. เพิ่ม tests สำหรับ validation, not found, database error และ response ที่จำเป็น พร้อมปรับเอกสาร
 
 เมื่อเพิ่ม module ให้แปลง `sql.ErrNoRows` เป็น domain not-found error และแยก DB failure เป็น `500` อย่าตอบทุก error เป็น `404` หรือส่ง SQL/connection string ให้ client
 
@@ -135,6 +146,11 @@ go mod tidy
 go vet ./...
 go test ./...
 go build ./...
+```
+
+ตรวจ Compose จาก root:
+
+```sh
 docker compose config --quiet
 ```
 

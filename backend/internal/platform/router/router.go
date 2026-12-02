@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"bmsp-soar-middleware/internal/modules/webhook"
+	"bmsp-soar-middleware/internal/platform/apidocs"
 	"bmsp-soar-middleware/internal/platform/response"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -13,9 +15,19 @@ import (
 func New() http.Handler {
 	r := chi.NewRouter()
 	r.Use(cors, middleware.RequestID, requestLogger, recoverer)
+
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		response.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+
+	r.Get("/webhook", webhook.Receive)
+	r.Post("/webhook", webhook.Receive)
+
+	r.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/docs/", http.StatusMovedPermanently)
+	})
+	r.Get("/docs/*", apidocs.New().ServeHTTP)
+
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusNotFound, "route not found")
 	})
