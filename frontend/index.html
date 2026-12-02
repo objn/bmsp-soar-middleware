@@ -1,9 +1,19 @@
 <!doctype html>
-<html lang="th">
+<html lang="th" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#171719" />
+    <meta name="theme-color" content="#202022" />
+    <style>html{background:#202022}html[data-theme="light"]{background:#fff}</style>
+    <script>
+      (function () {
+        var theme = 'dark';
+        try { if (localStorage.getItem('bmsp-theme') === 'light') theme = 'light'; } catch (_) {}
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#202022' : '#ffffff');
+      })();
+    </script>
     <meta name="description" content="BMSP SOAR middleware console" />
     <title>BMSP · SOAR Console</title>
   </head>

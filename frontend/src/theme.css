@@ -1,0 +1,119 @@
+:root {
+  color-scheme: light;
+  --page-bg: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #f5f7fb;
+  --field: #fafafb;
+  --text: #202532;
+  --text-secondary: #4c586b;
+  --text-muted: #687589;
+  --border: #dfe4ec;
+  --accent-text: #b61935;
+  --accent-soft: #fff0f3;
+  --accent-border: #f0c9d2;
+  --success: #24734f;
+  --success-soft: #edf7f2;
+  --success-border: #d2e8dd;
+  --role-soft: #f0f0f6;
+  --role-text: #605870;
+  --purple-soft: #f2edff;
+  --purple-text: #6a49a5;
+  --purple-border: #dfd2f8;
+  --focus: #dc536b;
+  --editor-bg: #ffffff;
+  --editor-active: #f1f5fb;
+  --editor-selection: #d5e5ff;
+  --syntax-property: #a32150;
+  --syntax-string: #19744b;
+  --syntax-number: #1758bc;
+  --syntax-literal: #8245b5;
+  --syntax-punctuation: #526078;
+  --syntax-variable: #a331ad;
+  --syntax-variable-bg: #f6e9fb;
+  --syntax-comment: #74828d;
+  background: var(--page-bg);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #202022;
+  --surface: #27272a;
+  --surface-muted: #303034;
+  --field: #1c1c1f;
+  --text: #f1f1f4;
+  --text-secondary: #d1d1d8;
+  --text-muted: #aaaab5;
+  --border: #414146;
+  --accent-text: #ff91a8;
+  --accent-soft: #35212b;
+  --accent-border: #764453;
+  --success: #8bd4af;
+  --success-soft: #20382d;
+  --success-border: #3d6150;
+  --role-soft: #313137;
+  --role-text: #d1cedc;
+  --purple-soft: #302640;
+  --purple-text: #d0b5ff;
+  --purple-border: #5c467a;
+  --focus: #ff7893;
+  --editor-bg: #1d1d20;
+  --editor-active: #303035;
+  --editor-selection: #51404b;
+  --syntax-property: #ff8ca9;
+  --syntax-string: #96dbaf;
+  --syntax-number: #99c1ff;
+  --syntax-literal: #d0aeff;
+  --syntax-punctuation: #c9c7d0;
+  --syntax-variable: #e5b0ff;
+  --syntax-variable-bg: #3a244b;
+  --syntax-comment: #a4a2ac;
+}
+
+body, .app-shell, .auth-loading, .login-form-panel { background: var(--page-bg); color: var(--text); }
+.panel, .connection-card, .topbar { background: var(--surface); }
+.sidebar .workspace-label { color: #a4a4ae; }
+.login-brand .eyebrow { color: #ff7893; }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+select, option { color: var(--text); }
+input:-webkit-autofill { -webkit-text-fill-color: var(--text); -webkit-box-shadow: 0 0 0 1000px var(--field) inset; caret-color: var(--text); }
+:root[data-theme="dark"] .configuration-form select,
+:root[data-theme="dark"] .tester-select,
+:root[data-theme="dark"] .endpoint-input select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23b5b5bf' stroke-width='1.5' d='m3 4 3 3 3-3'/%3E%3C/svg%3E"); }
+.json-editor .cm-editor { background: var(--editor-bg); color: var(--text); }
+.json-editor .cm-tooltip { background: var(--surface); border-color: var(--border); color: var(--text); }
+.json-editor .cm-panels { background: var(--surface-muted); color: var(--text); }
+.json-editor .cm-search input { background: var(--field); color: var(--text); border-color: var(--border); }
+.modal-overlay { background: #08080bad; }
+.theme-toggle {
+  position: fixed; top: 18px; right: 24px; z-index: 1200;
+  display: flex; align-items: center; justify-content: center;
+  width: 42px; height: 42px; padding: 8px; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500;
+  box-shadow: 0 3px 12px #00000010;
+}
+.theme-toggle:hover { border-color: var(--accent-text); background: var(--surface-muted); }
+.theme-toggle svg { width: 18px; height: 18px; }
+.topbar { padding-right: 88px; }
+.login-form-panel { padding-top: 90px; }
+
+@media (max-width: 780px) {
+  .theme-toggle { top: 12px; right: 14px; }
+  .sidebar .brand { padding-right: 54px; }
+  .topbar { padding-right: 22px; }
+}
+@media (max-width: 480px) {
+  .login-form-panel { padding-top: 35px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme-transition],
+  html[data-theme-transition] *,
+  html[data-theme-transition] *::before,
+  html[data-theme-transition] *::after {
+    transition-property: background-color, color, border-color, outline-color, box-shadow, fill, stroke !important;
+    transition-duration: 300ms !important;
+    transition-timing-function: ease-in-out !important;
+    transition-delay: 0s !important;
+  }
+}

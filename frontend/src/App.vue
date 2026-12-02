@@ -5,6 +5,7 @@ import WebhookTester from './components/WebhookTester.vue'
 import LoginView from './components/LoginView.vue'
 import UserManagement from './components/UserManagement.vue'
 import AccountModal from './components/AccountModal.vue'
+import ThemeToggle from './components/ThemeToggle.vue'
 import { apiFetch as fetch, apiJSON, can } from './lib/api.js'
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 const prefixDomain = import.meta.env.PREFIX_DOMAIN || ''
@@ -89,6 +90,7 @@ onMounted(() => { boot(); window.addEventListener('hashchange', syncPage); windo
 onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.removeEventListener('session-expired', expired); window.removeEventListener('focus', refreshSession) })
 </script>
 <template>
+  <ThemeToggle />
   <div v-if="authChecking" class="auth-loading" role="status">กำลังตรวจสอบการเข้าสู่ระบบ…</div>
   <LoginView v-else-if="!sessionUser" :api-base="apiBase" :setup-required="setupRequired" :setup-authorized="setupAuthorized" :error="authError" @authenticated="authenticated" @refresh="boot" @verified="setupAuthorized = true" @setup-expired="setupAuthorized = false" />
   <div v-else class="app-shell">
@@ -112,7 +114,7 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
         <p v-if="authError" class="config-error" role="alert">{{ authError }}</p>
         <div class="page-heading"><div><div class="eyebrow">INTEGRATION TOOLS</div><h1>{{ pageTitle }}<span>.</span></h1><p>{{ pageDescription }}</p></div><span class="stack-tag">Vue 3 + Go</span></div>
 
-        <section v-if="activePage !== 'users'" class="connection-card" aria-label="Backend connection">
+        <section v-if="activePage === 'test'" class="connection-card" aria-label="Backend connection">
           <div class="connection-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M7 6.5h2m-2 11h2"/></svg></div>
           <div class="connection-info"><span class="field-label">BACKEND CONNECTION</span><code>{{ apiBase || 'ยังไม่ได้กำหนด API URL' }}</code></div>
           <span class="connection-status" :class="health" role="status"><i></i>{{ checking ? 'กำลังตรวจสอบ…' : healthLabel }}</span>

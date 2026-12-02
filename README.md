@@ -134,6 +134,8 @@ docker compose logs --tail=100 api frontend
 
 ## การใช้งานเบื้องต้น
 
+ทุกหน้ามีปุ่มไอคอนดวงจันทร์/ดวงอาทิตย์สำหรับสลับ **Dark mode / Light mode** ที่มุมขวาบน รวม Login, Verify SECRET, Register และ Modal ต่าง ๆ ค่าเริ่มต้นเป็น Dark mode สลับโหมดแล้วสีค่อย ๆ เปลี่ยนใน 0.3 วินาที โดยเคารพการตั้งค่า Reduce Motion ของเครื่อง ระบบจำโหมดใน browser และใช้ต่อเมื่อรีเฟรช/เปิดแท็บใหม่ โหมดที่เลือกไม่เปลี่ยนข้อมูลในฟอร์มหรือ JSON ที่กำลังแก้ไข
+
 ### 1. Register และ Login
 
 เมื่อระบบยังไม่มีผู้ใช้:
@@ -156,6 +158,8 @@ docker compose logs --tail=100 api frontend
 | **Webhook Managment** | ดูรายการ ดูรายละเอียด คัดลอก token เปิดทดสอบ แก้ไข และลบตามสิทธิ์ |
 | **Webhook Tester** | เลือก GET/POST ใส่ query parameters และ body เพื่อส่งคำขอทดสอบ |
 | **User Management** | สร้าง/ดู/แก้ไข/ลบผู้ใช้ และจัดการ Role ตามสิทธิ์ |
+
+ส่วน Backend Connection แสดงเฉพาะหน้า Webhook Tester
 
 | Role | ดู Webhook | สร้าง/แก้ไข | ลบ | ทดสอบ | User Management |
 | --- | --- | --- | --- | --- | --- |

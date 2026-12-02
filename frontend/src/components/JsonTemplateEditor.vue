@@ -10,6 +10,7 @@ import { tags } from '@lezer/highlight'
 import { listFields } from '../lib/bodyMapping.js'
 import TemplateSourcePicker from './TemplateSourcePicker.vue'
 import { parseTemplate, templateDiagnostics, commentRanges } from '../lib/jsonTemplate.js'
+import { theme } from '../lib/theme.js'
 
 const props = defineProps({ modelValue: String, sample: String, disabled: Boolean, sources: { type: Array, default: () => [] }, contextKey: String })
 const emit = defineEmits(['update:modelValue'])
@@ -18,6 +19,16 @@ const copied = ref('')
 const parseError = ref('')
 const selectedSource = ref('')
 const editable = new Compartment()
+const editorTheme = new Compartment()
+const codeTheme = () => EditorView.theme({
+  '&': { color: 'var(--text)', backgroundColor: 'var(--editor-bg)' },
+  '.cm-content': { caretColor: 'var(--text)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
+  '.cm-gutters': { backgroundColor: 'var(--surface-muted)', color: 'var(--text-muted)', borderColor: 'var(--border)' },
+  '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--editor-active)' },
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--editor-selection)' },
+  '.cm-content ::selection': { backgroundColor: 'var(--editor-selection)' },
+}, { dark: theme.value === 'dark' })
 let editor
 let copyTimer
 let syncing = false
@@ -58,10 +69,11 @@ onMounted(() => {
   editor = new EditorView({ parent: host.value, doc: props.modelValue, extensions: [
     basicSetup, json(), linter(view => templateDiagnostics(view.state.doc.toString())), variables, comments,
     editable.of(EditorView.editable.of(!props.disabled)),
+    editorTheme.of(codeTheme()),
     syntaxHighlighting(HighlightStyle.define([
-      { tag: tags.propertyName, color: '#a32150' }, { tag: tags.string, color: '#19744b' },
-      { tag: tags.number, color: '#1758bc' }, { tag: [tags.bool, tags.null], color: '#8245b5' },
-      { tag: tags.punctuation, color: '#526078' },
+      { tag: tags.propertyName, color: 'var(--syntax-property)' }, { tag: tags.string, color: 'var(--syntax-string)' },
+      { tag: tags.number, color: 'var(--syntax-number)' }, { tag: [tags.bool, tags.null], color: 'var(--syntax-literal)' },
+      { tag: tags.punctuation, color: 'var(--syntax-punctuation)' },
     ])),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': 'JSON ขาออก', spellcheck: 'false' }),
@@ -84,6 +96,7 @@ watch(() => props.modelValue, value => {
 })
 watch(() => props.contextKey, () => { selectedSource.value = '' })
 watch(() => props.disabled, value => editor?.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!value)) }))
+watch(theme, () => editor?.dispatch({ effects: editorTheme.reconfigure(codeTheme()) }))
 onUnmounted(() => { editor?.destroy(); clearTimeout(copyTimer) })
 </script>
 
