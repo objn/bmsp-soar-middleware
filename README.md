@@ -299,3 +299,4 @@ docker compose up -d --force-recreate api
 - [Login, Register, Profile และ RBAC](docs/AUTH_GUIDE.md)
 - [Webhook, Mapping และ API](docs/WEBHOOK_GUIDE.md)
 - [คู่มือ Go Backend](docs/GO_BACKEND_GUIDE.md)
+- [Deploy ใต้ /mid/ ด้วย Nginx](docs/DEPLOY_SUBPATH.md)

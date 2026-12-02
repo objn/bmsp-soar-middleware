@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
     throw new Error('FRONTEND_PORT must be an integer between 1 and 65535')
   }
   return {
+    base: './',
     envDir,
     define: { 'import.meta.env.PREFIX_DOMAIN': JSON.stringify(prefixDomain) },
     plugins: [vue()],
