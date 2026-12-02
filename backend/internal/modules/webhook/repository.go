@@ -13,14 +13,14 @@ type Repository struct{ db *sql.DB }
 
 func NewRepository(db *sql.DB) *Repository { return &Repository{db} }
 
-const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token`
+const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token, COALESCE((SELECT source FROM bmsp_middleware_webhook_templates WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id),'') AS body_template_source`
 
 type rowScanner interface{ Scan(...any) error }
 
 func scanEndpoint(row rowScanner) (Endpoint, error) {
 	var item Endpoint
 	var template, conditions []byte
-	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token)
+	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token, &item.BodyTemplateSource)
 	if err != nil {
 		return Endpoint{}, err
 	}
@@ -57,8 +57,13 @@ func (r *Repository) List(ctx context.Context) ([]Endpoint, error) {
 	return items, rows.Err()
 }
 func (r *Repository) Create(ctx context.Context, input CreateRequest, hash string) (Endpoint, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Endpoint{}, err
+	}
+	defer tx.Rollback()
 	conditions, _ := json.Marshal(input.Conditions)
-	item, err := scanEndpoint(r.db.QueryRowContext(ctx,
+	item, err := scanEndpoint(tx.QueryRowContext(ctx,
 		`INSERT INTO bmsp_middleware_webhook_endpoints (name, description, destination_url, destination_method, body_mode, body_template, conditions, token_hash, token_value, capture_only)
          VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10) RETURNING `+endpointColumns,
 		input.Name, input.Description, input.DestinationURL, input.DestinationMethod, input.BodyMode, templateValue(input.BodyTemplate), string(conditions), hash, input.Token, input.CaptureOnly))
@@ -66,7 +71,17 @@ func (r *Repository) Create(ctx context.Context, input CreateRequest, hash strin
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return Endpoint{}, ErrDuplicate
 	}
-	return item, err
+	if err != nil {
+		return Endpoint{}, err
+	}
+	if err = saveTemplateSource(ctx, tx, item.ID, input.BodyTemplateSource); err != nil {
+		return Endpoint{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return Endpoint{}, err
+	}
+	item.BodyTemplateSource = input.BodyTemplateSource
+	return item, nil
 }
 func (r *Repository) FindByToken(ctx context.Context, token, legacyHash string) (Endpoint, error) {
 	item, err := scanEndpoint(r.db.QueryRowContext(ctx, `SELECT `+endpointColumns+` FROM bmsp_middleware_webhook_endpoints WHERE token_value = $1 OR btrim(token_hash::text) = $1 OR btrim(token_hash::text) = $2 ORDER BY CASE WHEN token_value = $1 THEN 0 WHEN btrim(token_hash::text) = $1 THEN 1 ELSE 2 END LIMIT 1`, token, legacyHash))
@@ -76,8 +91,13 @@ func (r *Repository) FindByToken(ctx context.Context, token, legacyHash string) 
 	return item, err
 }
 func (r *Repository) Update(ctx context.Context, id string, input UpdateRequest) (Endpoint, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Endpoint{}, err
+	}
+	defer tx.Rollback()
 	conditions, _ := json.Marshal(input.Conditions)
-	item, err := scanEndpoint(r.db.QueryRowContext(ctx,
+	item, err := scanEndpoint(tx.QueryRowContext(ctx,
 		`UPDATE bmsp_middleware_webhook_endpoints SET name = $1, description = $2, destination_url = $3, destination_method = $4,
          body_mode = $5, body_template = $6::jsonb, conditions = $7::jsonb, capture_only = $9, token_value = CASE WHEN $10 = '' THEN token_value ELSE $10 END, token_hash = CASE WHEN $10 = '' THEN token_hash ELSE $11 END WHERE id = $8 RETURNING `+endpointColumns,
 		input.Name, input.Description, input.DestinationURL, input.DestinationMethod, input.BodyMode, templateValue(input.BodyTemplate), string(conditions), id, input.CaptureOnly, input.Token, input.Token))
@@ -88,7 +108,25 @@ func (r *Repository) Update(ctx context.Context, id string, input UpdateRequest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Endpoint{}, ErrNotFound
 	}
-	return item, err
+	if err != nil {
+		return Endpoint{}, err
+	}
+	if err = saveTemplateSource(ctx, tx, id, input.BodyTemplateSource); err != nil {
+		return Endpoint{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return Endpoint{}, err
+	}
+	item.BodyTemplateSource = input.BodyTemplateSource
+	return item, nil
+}
+func saveTemplateSource(ctx context.Context, tx *sql.Tx, id, source string) error {
+	if source == "" {
+		_, err := tx.ExecContext(ctx, `UPDATE bmsp_middleware_webhook_templates SET source='' WHERE endpoint_id=$1`, id)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO bmsp_middleware_webhook_templates(endpoint_id,source) VALUES($1,$2) ON CONFLICT(endpoint_id) DO UPDATE SET source=EXCLUDED.source`, id, source)
+	return err
 }
 func (r *Repository) Delete(ctx context.Context, id string) error {
 	result, err := r.db.ExecContext(ctx, `DELETE FROM bmsp_middleware_webhook_endpoints WHERE id = $1`, id)

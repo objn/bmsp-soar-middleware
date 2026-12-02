@@ -25,41 +25,44 @@ var (
 )
 
 type Endpoint struct {
-	ID                string          `json:"id"`
-	Name              string          `json:"name"`
-	Description       string          `json:"description"`
-	DestinationURL    string          `json:"destination_url"`
-	DestinationMethod string          `json:"destination_method"`
-	BodyMode          string          `json:"body_mode"`
-	BodyTemplate      json.RawMessage `json:"body_template"`
-	Conditions        []Condition     `json:"conditions"`
-	CreatedAt         time.Time       `json:"created_at"`
-	CaptureOnly       bool            `json:"capture_only"`
-	Token             string          `json:"token"`
+	ID                 string          `json:"id"`
+	Name               string          `json:"name"`
+	Description        string          `json:"description"`
+	DestinationURL     string          `json:"destination_url"`
+	DestinationMethod  string          `json:"destination_method"`
+	BodyMode           string          `json:"body_mode"`
+	BodyTemplate       json.RawMessage `json:"body_template"`
+	BodyTemplateSource string          `json:"body_template_source,omitempty"`
+	Conditions         []Condition     `json:"conditions"`
+	CreatedAt          time.Time       `json:"created_at"`
+	CaptureOnly        bool            `json:"capture_only"`
+	Token              string          `json:"token"`
 }
 
 type CreateRequest struct {
-	Name              string          `json:"name"`
-	Description       string          `json:"description"`
-	DestinationURL    string          `json:"destination_url"`
-	DestinationMethod string          `json:"destination_method"`
-	BodyMode          string          `json:"body_mode"`
-	BodyTemplate      json.RawMessage `json:"body_template"`
-	Conditions        []Condition     `json:"conditions"`
-	Token             string          `json:"token"`
-	CaptureOnly       bool            `json:"capture_only"`
+	Name               string          `json:"name"`
+	Description        string          `json:"description"`
+	DestinationURL     string          `json:"destination_url"`
+	DestinationMethod  string          `json:"destination_method"`
+	BodyMode           string          `json:"body_mode"`
+	BodyTemplate       json.RawMessage `json:"body_template"`
+	BodyTemplateSource string          `json:"body_template_source,omitempty"`
+	Conditions         []Condition     `json:"conditions"`
+	Token              string          `json:"token"`
+	CaptureOnly        bool            `json:"capture_only"`
 }
 
 type UpdateRequest struct {
-	Token             string          `json:"token,omitempty"`
-	Name              string          `json:"name"`
-	Description       string          `json:"description"`
-	DestinationURL    string          `json:"destination_url"`
-	DestinationMethod string          `json:"destination_method"`
-	BodyMode          string          `json:"body_mode"`
-	BodyTemplate      json.RawMessage `json:"body_template"`
-	Conditions        []Condition     `json:"conditions"`
-	CaptureOnly       bool            `json:"capture_only"`
+	Token              string          `json:"token,omitempty"`
+	Name               string          `json:"name"`
+	Description        string          `json:"description"`
+	DestinationURL     string          `json:"destination_url"`
+	DestinationMethod  string          `json:"destination_method"`
+	BodyMode           string          `json:"body_mode"`
+	BodyTemplate       json.RawMessage `json:"body_template"`
+	BodyTemplateSource string          `json:"body_template_source,omitempty"`
+	Conditions         []Condition     `json:"conditions"`
+	CaptureOnly        bool            `json:"capture_only"`
 }
 
 type Sample struct {

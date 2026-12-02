@@ -34,6 +34,10 @@ POST ใช้ HTTP body และ Content-Type เดิม รับได้�
 
 ## Map และ Preview
 
+JSON editor ขาออกรองรับ `// comment` และ `/* comment */` แบบ JSONC แยกสี comment และตรวจ syntax โดยไม่ลบ `//` หรือ `/*...*/` ที่อยู่ใน string เช่น URL Comment เก็บกลับมาเมื่อเปิดแก้ไขและ Copy from แต่ไม่อยู่ใน Preview/payload ที่ส่งจริง ยังต้องใช้ double quotes และห้าม trailing comma
+
+API รับ `body_template_source` เป็น string (ไม่เกิน 32 KiB UTF-8) เมื่อ body_mode=template หากส่ง field นี้ backend จะ parse JSONC เป็น body_template ที่ใช้จริงและตรวจ rules ตามปกติ JSON ที่ได้หลังตัด comment/whitespace ใช้ขนาดไม่เกิน 8 KiB ตามเดิม HTTP request ที่ห่อ field นี้ยังเป็น JSON มาตรฐาน
+
 URL รับเข้าที่แสดงและคัดลอกในหน้าสร้าง/แก้ไขประกอบจาก root `.env` ค่า PREFIX_DOMAIN + `/webhook?token=...` หากไม่ได้ตั้งค่าใช้ VITE_API_BASE_URL ส่วน API จัดการและหน้ายิงทดสอบยังใช้ VITE_API_BASE_URL ตามเดิม
 
 หน้าเว็บแบ่งเป็น Webhook Create (`/#/create`) สำหรับสร้าง/แก้ไข, Webhook Managment (`/#/webhooks`) สำหรับตาราง CRUD และ Webhook Tester (`/#/test`) สำหรับยิงทดสอบ ปุ่มสร้างในตารางเปิดฟอร์มใหม่ ปุ่มแก้ไขเปิดฟอร์ม Create พร้อม config/token เดิมและสถานะกำลังแก้ไข บันทึกด้วย PATCH ตาม ID เดิม รายการไม่ได้อยู่ใน sidebar
@@ -76,6 +80,7 @@ Webhook `id` และ sample `endpoint_id` เป็น UUID v4 ใหม่ส
 
 - `bmsp_middleware_webhook_endpoints`: key และ config
 - `bmsp_middleware_webhook_samples`: sample ล่าสุดต่อ key ลบตามเมื่อ key ถูกลบ
+- `bmsp_middleware_webhook_templates`: ต้นฉบับ JSONC พร้อม comment/format อ้างอิง endpoint UUID และลบตามเมื่อผู้ใช้ลบ Webhook สร้างด้วย init.sql โดยไม่ ALTER ตารางเดิม
 - `bmsp_middleware_users` และ `bmsp_middleware_sessions`: บัญชีและ session สำหรับ Login/RBAC
 
 Database ตาม DATABASE_URL ต้องมีอยู่และให้สิทธิ์ CREATE/ALTER ไม่สร้าง database container เพิ่ม คำสั่ง init ด้วยตนเองยังใช้ `go run ./cmd/migrate` จาก backend ได้

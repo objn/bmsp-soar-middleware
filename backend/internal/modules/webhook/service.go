@@ -66,6 +66,10 @@ func (s *Service) Create(ctx context.Context, input CreateRequest) (Endpoint, er
 	input.DestinationURL = strings.TrimSpace(input.DestinationURL)
 	input.DestinationMethod = normalizeMethod(input.DestinationMethod)
 	var err error
+	input.BodyTemplate, input.BodyTemplateSource, err = normalizeSource(input.BodyMode, input.BodyTemplate, input.BodyTemplateSource)
+	if err != nil {
+		return Endpoint{}, err
+	}
 	input.BodyMode, input.BodyTemplate, input.Conditions, err = normalizeRules(input.BodyMode, input.BodyTemplate, input.Conditions)
 	if err != nil {
 		return Endpoint{}, err
@@ -93,6 +97,10 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateRequest) (E
 	input.DestinationURL = strings.TrimSpace(input.DestinationURL)
 	input.DestinationMethod = normalizeMethod(input.DestinationMethod)
 	var err error
+	input.BodyTemplate, input.BodyTemplateSource, err = normalizeSource(input.BodyMode, input.BodyTemplate, input.BodyTemplateSource)
+	if err != nil {
+		return Endpoint{}, err
+	}
 	input.BodyMode, input.BodyTemplate, input.Conditions, err = normalizeRules(input.BodyMode, input.BodyTemplate, input.Conditions)
 	if err != nil {
 		return Endpoint{}, err
@@ -200,7 +208,11 @@ func (s *Service) Preview(ctx context.Context, input PreviewRequest) (PreviewRes
 	if len(input.SampleBody) > maxBodyBytes {
 		return PreviewResult{}, ErrInvalid
 	}
-	mode, template, conditions, err := normalizeRules(input.BodyMode, input.BodyTemplate, input.Conditions)
+	parsed, _, err := normalizeSource(input.BodyMode, input.BodyTemplate, input.BodyTemplateSource)
+	if err != nil {
+		return PreviewResult{}, err
+	}
+	mode, template, conditions, err := normalizeRules(input.BodyMode, parsed, input.Conditions)
 	if err != nil {
 		return PreviewResult{}, err
 	}

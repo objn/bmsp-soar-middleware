@@ -1589,6 +1589,12 @@
           "capture_only": {
             "type": "boolean",
             "description": "When true, save latest input and return captured without forwarding."
+          },
+          "body_template_source": {
+            "type": "string",
+            "maxLength": 32768,
+            "description": "Optional JSONC editor source, up to 32 KiB UTF-8. Supports // line and /* block */ comments. In template mode this source is authoritative; backend compiles it into strict body_template JSON. Stored for editing/Copy from; never forwarded. No trailing commas.",
+            "example": "{\n // All IPs\n \"blockip\": \"{{body.ip}}\"\n}"
           }
         }
       },
@@ -1663,6 +1669,12 @@
             "type": "string",
             "pattern": "^(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{64})$",
             "description": "Optional: save or change the routing key. Omit to keep the current key."
+          },
+          "body_template_source": {
+            "type": "string",
+            "maxLength": 32768,
+            "description": "Optional JSONC editor source, up to 32 KiB UTF-8. Supports // line and /* block */ comments. In template mode this source is authoritative; backend compiles it into strict body_template JSON. Stored for editing/Copy from; never forwarded. No trailing commas.",
+            "example": "{\n // All IPs\n \"blockip\": \"{{body.ip}}\"\n}"
           }
         }
       },
@@ -1737,6 +1749,12 @@
             "type": "boolean",
             "deprecated": true,
             "description": "Legacy field. Saved routes always forward normally. Use /api/v1/webhook-capture for temporary receive tests."
+          },
+          "body_template_source": {
+            "type": "string",
+            "maxLength": 32768,
+            "description": "Optional JSONC editor source, up to 32 KiB UTF-8. Supports // line and /* block */ comments. In template mode this source is authoritative; backend compiles it into strict body_template JSON. Stored for editing/Copy from; never forwarded. No trailing commas.",
+            "example": "{\n // All IPs\n \"blockip\": \"{{body.ip}}\"\n}"
           }
         }
       },
@@ -1831,6 +1849,12 @@
             "items": {
               "$ref": "#/components/schemas/WebhookCondition"
             }
+          },
+          "body_template_source": {
+            "type": "string",
+            "maxLength": 32768,
+            "description": "Optional JSONC editor source, up to 32 KiB UTF-8. Supports // line and /* block */ comments. In template mode this source is authoritative; backend compiles it into strict body_template JSON. Stored for editing/Copy from; never forwarded. No trailing commas.",
+            "example": "{\n // All IPs\n \"blockip\": \"{{body.ip}}\"\n}"
           }
         }
       },

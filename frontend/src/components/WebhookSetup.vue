@@ -5,6 +5,7 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import BodyMapper from './BodyMapper.vue'
 const JsonTemplateEditor = defineAsyncComponent(() => import('./JsonTemplateEditor.vue'))
 import { generateRouteToken } from '../lib/routeToken.js'
+import { parseTemplate } from '../lib/jsonTemplate.js'
 
 const props = defineProps({ apiBase: String, prefixDomain: String, refreshSignal: Number, active: Boolean, view: { type: String, default: 'create' }, userRole: { type: String, default: 'visitor' } })
 const canWrite = computed(() => can(props.userRole, 'write'))
@@ -60,7 +61,7 @@ function reset() {
 function select(item) {
   editId.value = item.id; name.value = item.name; description.value = item.description || ''; routeKey.value = item.token || ''
   destinationUrl.value = item.destination_url; destinationMethod.value = item.destination_method || 'POST'
-  bodyMode.value = item.body_mode || 'original'; bodyTemplate.value = JSON.stringify(item.body_template ?? { message: '{{body.event}}', data: '{{body}}' }, null, 2)
+  bodyMode.value = item.body_mode || 'original'; bodyTemplate.value = item.body_template_source || JSON.stringify(item.body_template ?? { message: '{{body.event}}', data: '{{body}}' }, null, 2)
   conditions.value = (item.conditions || []).map(condition => ({ field: condition.field, value: JSON.stringify(condition.equals) }))
   error.value = ''; notice.value = ''
   emit('edit-key')
@@ -69,7 +70,7 @@ async function save() {
   if (busy.value || !canWrite.value) return
   busy.value = true; error.value = ''; notice.value = ''
   try {
-    const input = { name: name.value, description: description.value, destination_url: destinationUrl.value, destination_method: destinationMethod.value, token:routeKey.value, body_mode: bodyMode.value, body_template: bodyMode.value === 'template' ? JSON.parse(bodyTemplate.value) : null, conditions: conditionValues.value }
+    const input = { name: name.value, description: description.value, destination_url: destinationUrl.value, destination_method: destinationMethod.value, token:routeKey.value, body_mode: bodyMode.value, body_template: bodyMode.value === 'template' ? parseTemplate(bodyTemplate.value) : null, body_template_source: bodyMode.value === 'template' ? bodyTemplate.value : '', conditions: conditionValues.value }
     const item = await request(editId.value ? `/${editId.value}` : '', { method: editId.value ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
     select(item)
     notice.value = 'บันทึกแล้ว'

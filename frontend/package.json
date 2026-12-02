@@ -20,6 +20,7 @@
     "@codemirror/view": "^6.44.2",
     "@lezer/highlight": "^1.2.5",
     "codemirror": "^6.0.2",
+    "jsonc-parser": "^3.3.1",
     "vue": "^3.5.0"
   },
   "devDependencies": {

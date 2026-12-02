@@ -34,3 +34,8 @@ CREATE TABLE IF NOT EXISTS bmsp_middleware_webhook_samples (
     body BYTEA NOT NULL CHECK (octet_length(body) <= 1048576),
     received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Keep editor JSONC source separately so existing JSONB payloads need no ALTER.
+CREATE TABLE IF NOT EXISTS bmsp_middleware_webhook_templates (
+    endpoint_id UUID PRIMARY KEY REFERENCES bmsp_middleware_webhook_endpoints(id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK (octet_length(source) <= 32768)
+);

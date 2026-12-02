@@ -1,5 +1,6 @@
 <script setup>
 import { apiFetch as fetch } from '../lib/api.js'
+import { parseTemplate } from '../lib/jsonTemplate.js'
 import { onUnmounted, ref, watch } from 'vue'
 
 
@@ -85,7 +86,7 @@ async function previewBody() {
   try {
     const response = await fetch(`${props.apiBase}/api/v1/webhook-preview`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({ body_mode: props.mode, body_template: props.mode === 'template' ? JSON.parse(props.template) : null, conditions: props.conditions, destination_method: props.destinationMethod, destination_url: props.destinationUrl, sample_body: sampleBody.value, content_type: sampleType.value }),
+      body: JSON.stringify({ body_mode: props.mode, body_template: props.mode === 'template' ? parseTemplate(props.template) : null, body_template_source: props.mode === 'template' ? props.template : '', conditions: props.conditions, destination_method: props.destinationMethod, destination_url: props.destinationUrl, sample_body: sampleBody.value, content_type: sampleType.value }),
     })
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'สร้างตัวอย่างไม่สำเร็จ')

@@ -16,6 +16,7 @@ test('management lists webhooks and opens Create with the existing record for ed
     .replace("import BodyMapper from './BodyMapper.vue'", 'const BodyMapper = { render: () => null }')
     .replace("'../lib/routeToken.js'", JSON.stringify(new URL('../src/lib/routeToken.js', import.meta.url).href))
     .replaceAll("'../lib/api.js'", JSON.stringify(new URL('../src/lib/api.js', import.meta.url).href))
+    .replace("'../lib/jsonTemplate.js'", JSON.stringify(new URL('../src/lib/jsonTemplate.js', import.meta.url).href))
   const { default: Setup } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
   const makeNode = (type, text = '') => ({ type, text, children: [], parent: null, props: {}, style: {}, addEventListener() {}, removeEventListener() {}, setAttribute() {}, removeAttribute() {}, get options() { return this.children.filter(node => node.type === 'option') } })
   const root = makeNode('root')
@@ -35,7 +36,7 @@ test('management lists webhooks and opens Create with the existing record for ed
     remove(node) { node.parent?.children.splice(node.parent.children.indexOf(node), 1); node.parent = null },
   })
   const originalFetch = globalThis.fetch
-  const record = { id: '9bc2624a-893a-4241-868a-b3500a81de4b', name: 'Saved webhook', token: 'a'.repeat(32), destination_method: 'POST', destination_url: 'https://example.com' }
+  const record = { id: '9bc2624a-893a-4241-868a-b3500a81de4b', name: 'Saved webhook', token: 'a'.repeat(32), destination_method: 'POST', destination_url: 'https://example.com', body_mode: 'template', body_template: { event: '{{body.event}}' }, body_template_source: '{\n // Keep this note when editing\n "event": "{{body.event}}"\n}' }
   let records = [record]
   const requests = []
   globalThis.fetch = async (url, options) => {
@@ -76,6 +77,8 @@ test('management lists webhooks and opens Create with the existing record for ed
     const patch = requests.find(request => request.options?.method === 'PATCH')
     assert.equal(patch.url, 'http://test/api/v1/webhook-endpoints/9bc2624a-893a-4241-868a-b3500a81de4b')
     assert.equal(JSON.parse(patch.options.body).token, record.token)
+    assert.equal(JSON.parse(patch.options.body).body_template_source, record.body_template_source)
+    assert.deepEqual(JSON.parse(patch.options.body).body_template, record.body_template)
     page.value = 'management'
     await flush()
     button('สร้าง Webhook').props.onClick()

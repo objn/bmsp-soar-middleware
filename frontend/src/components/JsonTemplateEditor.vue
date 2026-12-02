@@ -3,12 +3,13 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { basicSetup } from 'codemirror'
 import { EditorView, MatchDecorator, ViewPlugin, Decoration } from '@codemirror/view'
 import { Compartment } from '@codemirror/state'
-import { json, jsonParseLinter } from '@codemirror/lang-json'
+import { json } from '@codemirror/lang-json'
 import { linter } from '@codemirror/lint'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
 import { listFields } from '../lib/bodyMapping.js'
 import TemplateSourcePicker from './TemplateSourcePicker.vue'
+import { parseTemplate, templateDiagnostics, commentRanges } from '../lib/jsonTemplate.js'
 
 const props = defineProps({ modelValue: String, sample: String, disabled: Boolean, sources: { type: Array, default: () => [] }, contextKey: String })
 const emit = defineEmits(['update:modelValue'])
@@ -22,7 +23,7 @@ let copyTimer
 let syncing = false
 function copyFrom(item) {
   selectedSource.value = item.id
-  emit('update:modelValue', JSON.stringify(item.body_template, null, 2))
+  emit('update:modelValue', item.body_template_source || JSON.stringify(item.body_template, null, 2))
 }
 const fields = computed(() => { try { return listFields(JSON.parse(props.sample)) } catch { return [] } })
 const sampleError = computed(() => props.sample && !fields.value.length)
@@ -32,7 +33,7 @@ function valueText(field) {
   return JSON.stringify(field.value)
 }
 function validate(value) {
-  try { JSON.parse(value); parseError.value = '' } catch (cause) { parseError.value = cause.message }
+  try { parseTemplate(value); parseError.value = '' } catch (cause) { parseError.value = cause.message }
 }
 async function copy(field) {
   try {
@@ -47,10 +48,15 @@ const variables = ViewPlugin.fromClass(class {
   constructor(view) { this.decorations = matcher.createDeco(view) }
   update(update) { this.decorations = matcher.updateDeco(update, this.decorations) }
 }, { decorations: instance => instance.decorations })
+const commentMarks = view => Decoration.set(commentRanges(view.state.doc.toString()).map(range => Decoration.mark({ class: 'cm-json-comment' }).range(range.from, range.to)))
+const comments = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = commentMarks(view) }
+  update(update) { if (update.docChanged) this.decorations = commentMarks(update.view) }
+}, { decorations: instance => instance.decorations })
 onMounted(() => {
   validate(props.modelValue)
   editor = new EditorView({ parent: host.value, doc: props.modelValue, extensions: [
-    basicSetup, json(), linter(jsonParseLinter()), variables,
+    basicSetup, json(), linter(view => templateDiagnostics(view.state.doc.toString())), variables, comments,
     editable.of(EditorView.editable.of(!props.disabled)),
     syntaxHighlighting(HighlightStyle.define([
       { tag: tags.propertyName, color: '#a32150' }, { tag: tags.string, color: '#19744b' },
@@ -99,7 +105,7 @@ onUnmounted(() => { editor?.destroy(); clearTimeout(copyTimer) })
       <div class="json-panel-heading template-panel-heading"><div><strong>JSON ขาออก</strong><span v-pre>อ้างอิงค่า เช่น "{{body.event}}" หรือ "{{body}}"</span></div><TemplateSourcePicker :options="sources" :model-value="selectedSource" :disabled="disabled" @select="copyFrom" /></div>
       <div ref="host" class="json-editor"></div>
       <p v-if="parseError" class="json-validation invalid" role="status">{{ parseError }}</p><p v-else class="json-validation" role="status">รูปแบบ JSON ถูกต้อง</p>
-      <p class="json-editor-help" v-pre>วาง reference ภายใน "…" เช่น "{{body.event}}" ระบบแทนค่าพร้อมชนิดข้อมูลเดิม ชื่อที่มีช่องว่างใช้ body#/path ตามแถบซ้าย</p>
+      <p class="json-editor-help" v-pre>วาง reference ภายใน "…" เช่น "{{body.event}}" ระบบแทนค่าพร้อมชนิดข้อมูลเดิม ชื่อที่มีช่องว่างใช้ body#/path ตามแถบซ้าย ใส่ // comment หรือ /* comment */ ได้ ระบบเก็บ comment ไว้และตัดออกก่อนส่ง</p>
     </div>
   </div>
 </template>
