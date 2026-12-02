@@ -1,0 +1,124 @@
+package webhook
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+type Repository struct{ db *sql.DB }
+
+func NewRepository(db *sql.DB) *Repository { return &Repository{db} }
+
+const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token`
+
+type rowScanner interface{ Scan(...any) error }
+
+func scanEndpoint(row rowScanner) (Endpoint, error) {
+	var item Endpoint
+	var template, conditions []byte
+	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token)
+	if err != nil {
+		return Endpoint{}, err
+	}
+	item.BodyTemplate = template
+	item.Conditions = []Condition{}
+	if len(conditions) > 0 {
+		if err := json.Unmarshal(conditions, &item.Conditions); err != nil {
+			return Endpoint{}, err
+		}
+	}
+	return item, nil
+}
+func templateValue(template json.RawMessage) any {
+	if len(template) == 0 {
+		return nil
+	}
+	return string(template)
+}
+
+func (r *Repository) List(ctx context.Context) ([]Endpoint, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT `+endpointColumns+` FROM bmsp_middleware_webhook_endpoints ORDER BY created_at DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Endpoint{}
+	for rows.Next() {
+		item, err := scanEndpoint(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+func (r *Repository) Create(ctx context.Context, input CreateRequest, hash string) (Endpoint, error) {
+	conditions, _ := json.Marshal(input.Conditions)
+	item, err := scanEndpoint(r.db.QueryRowContext(ctx,
+		`INSERT INTO bmsp_middleware_webhook_endpoints (name, description, destination_url, destination_method, body_mode, body_template, conditions, token_hash, token_value, capture_only)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10) RETURNING `+endpointColumns,
+		input.Name, input.Description, input.DestinationURL, input.DestinationMethod, input.BodyMode, templateValue(input.BodyTemplate), string(conditions), hash, input.Token, input.CaptureOnly))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return Endpoint{}, ErrDuplicate
+	}
+	return item, err
+}
+func (r *Repository) FindByToken(ctx context.Context, token, legacyHash string) (Endpoint, error) {
+	item, err := scanEndpoint(r.db.QueryRowContext(ctx, `SELECT `+endpointColumns+` FROM bmsp_middleware_webhook_endpoints WHERE token_value = $1 OR btrim(token_hash::text) = $1 OR btrim(token_hash::text) = $2 ORDER BY CASE WHEN token_value = $1 THEN 0 WHEN btrim(token_hash::text) = $1 THEN 1 ELSE 2 END LIMIT 1`, token, legacyHash))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Endpoint{}, ErrToken
+	}
+	return item, err
+}
+func (r *Repository) Update(ctx context.Context, id string, input UpdateRequest) (Endpoint, error) {
+	conditions, _ := json.Marshal(input.Conditions)
+	item, err := scanEndpoint(r.db.QueryRowContext(ctx,
+		`UPDATE bmsp_middleware_webhook_endpoints SET name = $1, description = $2, destination_url = $3, destination_method = $4,
+         body_mode = $5, body_template = $6::jsonb, conditions = $7::jsonb, capture_only = $9, token_value = CASE WHEN $10 = '' THEN token_value ELSE $10 END, token_hash = CASE WHEN $10 = '' THEN token_hash ELSE $11 END WHERE id = $8 RETURNING `+endpointColumns,
+		input.Name, input.Description, input.DestinationURL, input.DestinationMethod, input.BodyMode, templateValue(input.BodyTemplate), string(conditions), id, input.CaptureOnly, input.Token, input.Token))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return Endpoint{}, ErrDuplicate
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return Endpoint{}, ErrNotFound
+	}
+	return item, err
+}
+func (r *Repository) Delete(ctx context.Context, id string) error {
+	result, err := r.db.ExecContext(ctx, `DELETE FROM bmsp_middleware_webhook_endpoints WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err == nil && count == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+func (r *Repository) SaveSample(ctx context.Context, id string, method, contentType string, body []byte, token string) error {
+	if body == nil {
+		body = []byte{}
+	}
+	_, err := r.db.ExecContext(ctx, `WITH remembered AS (UPDATE bmsp_middleware_webhook_endpoints SET token_value=$5 WHERE id=$1 AND token_value IS NULL)
+		INSERT INTO bmsp_middleware_webhook_samples(endpoint_id,request_method,content_type,body)
+        VALUES($1,$2,$3,$4) ON CONFLICT(endpoint_id) DO UPDATE SET request_method=EXCLUDED.request_method,
+        content_type=EXCLUDED.content_type,body=EXCLUDED.body,received_at=NOW()`, id, method, contentType, body, token)
+	return err
+}
+func (r *Repository) GetSample(ctx context.Context, id string) (Sample, error) {
+	var sample Sample
+	var body []byte
+	err := r.db.QueryRowContext(ctx, `SELECT request_method,content_type,body,received_at FROM bmsp_middleware_webhook_samples WHERE endpoint_id=$1`, id).Scan(&sample.Method, &sample.ContentType, &body, &sample.ReceivedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Sample{}, ErrNoSample
+	}
+	sample.Body = string(body)
+	return sample, err
+}

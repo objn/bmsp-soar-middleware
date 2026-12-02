@@ -12,9 +12,11 @@ import (
 )
 
 type Config struct {
-	AppEnv      string
-	Port        string
-	DatabaseURL string
+	AppEnv         string
+	Port           string
+	DatabaseURL    string
+	FrontendOrigin string
+	SetupSecret    string
 }
 
 // Load finds the root .env when running from the repository root or backend.
@@ -37,6 +39,22 @@ func Load() (Config, error) {
 	}
 	if cfg.AppEnv == "" {
 		cfg.AppEnv = "development"
+	}
+	cfg.FrontendOrigin = strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_ORIGIN")), "/")
+	cfg.SetupSecret = os.Getenv("SETUP_SECRET")
+	if cfg.SetupSecret != "" && (len(cfg.SetupSecret) < 32 || len(cfg.SetupSecret) > 512) {
+		return Config{}, errors.New("SETUP_SECRET must contain between 32 and 512 bytes")
+	}
+	if cfg.FrontendOrigin == "" {
+		frontendPort := os.Getenv("FRONTEND_PORT")
+		if frontendPort == "" {
+			frontendPort = "3444"
+		}
+		cfg.FrontendOrigin = "http://localhost:" + frontendPort
+	}
+	origin, originErr := url.Parse(cfg.FrontendOrigin)
+	if originErr != nil || origin.Host == "" || (origin.Scheme != "http" && origin.Scheme != "https") || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" {
+		return Config{}, errors.New("FRONTEND_ORIGIN must be an HTTP(S) origin without a path")
 	}
 	port, err := strconv.Atoi(cfg.Port)
 	if err != nil || port < 1 || port > 65535 {

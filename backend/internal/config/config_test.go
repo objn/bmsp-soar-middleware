@@ -51,3 +51,26 @@ func TestInvalidConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendOrigin(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("PORT", "8080")
+	t.Setenv("DATABASE_URL", "postgres://localhost/test")
+	t.Setenv("FRONTEND_PORT", "5173")
+	t.Setenv("FRONTEND_ORIGIN", "")
+	cfg, err := Load()
+	if err != nil || cfg.FrontendOrigin != "http://localhost:5173" {
+		t.Fatal("frontend origin fallback does not match FRONTEND_PORT")
+	}
+	for _, origin := range []string{"https://example.com/path", "https://example.com?x=1", "https://user:password@example.com", "javascript:alert(1)", "invalid"} {
+		t.Setenv("FRONTEND_ORIGIN", origin)
+		if _, err := Load(); err == nil {
+			t.Fatalf("invalid origin accepted: %s", origin)
+		}
+	}
+	t.Setenv("FRONTEND_ORIGIN", "https://app.example.com/")
+	cfg, err = Load()
+	if err != nil || cfg.FrontendOrigin != "https://app.example.com" {
+		t.Fatal("explicit origin was not accepted")
+	}
+}

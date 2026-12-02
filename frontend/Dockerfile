@@ -4,7 +4,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 ARG VITE_API_BASE_URL
+ARG PREFIX_DOMAIN
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ENV PREFIX_DOMAIN=${PREFIX_DOMAIN}
 RUN npm run build
 
 FROM nginx:stable-alpine

@@ -1,0 +1,36 @@
+-- Create missing tables. Safe to run again without changing existing data.
+CREATE TABLE IF NOT EXISTS bmsp_middleware_users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email VARCHAR(254) NOT NULL UNIQUE CHECK (email = lower(email)),
+    name VARCHAR(120) NOT NULL,
+    password_hash TEXT NOT NULL,
+    role VARCHAR(20) NOT NULL CHECK (role IN ('admin','developer','user','visitor')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS bmsp_middleware_sessions (
+    token_hash CHAR(64) PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES bmsp_middleware_users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bmsp_middleware_sessions_user_id_idx ON bmsp_middleware_sessions(user_id);
+CREATE TABLE IF NOT EXISTS bmsp_middleware_webhook_endpoints (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(120) NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    destination_url TEXT NOT NULL DEFAULT '',
+    destination_method VARCHAR(10) NOT NULL DEFAULT 'POST',
+    body_mode VARCHAR(20) NOT NULL DEFAULT 'original',
+    body_template JSONB,
+    conditions JSONB NOT NULL DEFAULT '[]'::jsonb,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    token_value VARCHAR(64),
+    capture_only BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS bmsp_middleware_webhook_samples (
+    endpoint_id UUID PRIMARY KEY REFERENCES bmsp_middleware_webhook_endpoints(id) ON DELETE CASCADE,
+    request_method VARCHAR(10) NOT NULL,
+    content_type TEXT NOT NULL DEFAULT '',
+    body BYTEA NOT NULL CHECK (octet_length(body) <= 1048576),
+    received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

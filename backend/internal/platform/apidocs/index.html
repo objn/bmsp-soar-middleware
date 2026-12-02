@@ -19,6 +19,12 @@
           deepLinking: true,
           validatorUrl: null,
           persistAuthorization: false,
+          withCredentials: true,
+          requestInterceptor: function (request) {
+            request.credentials = 'include';
+            request.headers['X-CSRF-Protection'] = '1';
+            return request;
+          },
           presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
           layout: 'StandaloneLayout'
         });

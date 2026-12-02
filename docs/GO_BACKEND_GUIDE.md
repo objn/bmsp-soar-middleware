@@ -97,29 +97,33 @@ Dockerfile ใช้ multi-stage build (`golang:1.27-alpine` → `alpine:3.23`),
 | Method | Path | Result |
 | --- | --- | --- |
 | GET | `/health` | `200 {"status":"ok"}` ไม่ตรวจ DB |
-| GET | `/webhook` | รับ webhook ผ่าน query parameters ตอบ `200 {"status":"received"}` |
-| POST | `/webhook` | รับ webhook ผ่าน body ตอบ `200 {"status":"received"}` |
+| GET | `/webhook` | รับ webhook ผ่าน query parameters ตอบ `200 {"status":"forwarded"}` |
+| POST | `/webhook` | รับ webhook ผ่าน body ตอบ `200 {"status":"forwarded"}` |
 | OPTIONS | ทุก path | `204` สำหรับ CORS preflight |
 | GET | `/docs/` | Swagger UI พร้อม Try it out |
 | GET | `/docs/openapi.json` | OpenAPI 3.0.3 specification |
 
 ```sh
 curl http://localhost:8080/health
-curl "http://localhost:8080/webhook?event=test"
-curl -X POST http://localhost:8080/webhook -H 'Content-Type: application/json' -d '{"event":"test"}'
+curl "http://localhost:8080/webhook?token=<TOKEN>&event=test"
+curl -X POST "http://localhost:8080/webhook?token=<TOKEN>" -H 'Content-Type: application/json' -d '{"event":"test"}'
 ```
 
 เปลี่ยน `8080` ตาม `PORT` Error ใช้รูปแบบ `{"error":"message"}` route ที่ไม่มีตอบ `404` และ method ที่ไม่รองรับตอบ `405`
 
-CORS อนุญาตทุก origin (`Access-Control-Allow-Origin: *`) ทุก method/header ที่ร้องขอ รวม `Authorization` โดยสะท้อน requested method/header ใน preflight ไม่เปิด cookie credentials แบบ cross-origin เพราะใช้ wildcard origin
+CORS สะท้อน Origin เพื่อรองรับ cookie credentials และอนุญาตทุก requested method/header ใน preflight ส่วน account/management API ตรวจ Origin ให้ตรง FRONTEND_ORIGIN หรือ origin ของ backend และต้องส่ง X-CSRF-Protection: 1 สำหรับคำขอแก้ไขข้อมูล ดู [Login/RBAC Guide](AUTH_GUIDE.md) ส่วน /webhook ยังเปิดรับทุก Origin
 
-`GET /health` ใช้สำหรับ Docker healthcheck ส่วน `GET /webhook` และ `POST /webhook` ใช้รับ webhook โดยยังไม่บันทึก ประมวลผล ส่งต่อข้อมูล หรือตรวจ signature เพิ่ม logic ต่อที่ `internal/modules/webhook/handler.go` ได้ โดยอ่าน GET query ผ่าน `r.URL.Query()` ส่วน POST ปัจจุบันอ่านแล้วทิ้ง รองรับทุก content type และ body ว่าง จำกัด POST body ที่ 1 MiB (เกินตอบ `413`, อ่านไม่สำเร็จตอบ `400`)
+`GET /health` ใช้สำหรับ Docker healthcheck ส่วน webhook GET/POST ต้องส่ง token ผ่าน query แล้วตรวจ token ใน PostgreSQL ก่อนส่งต่อ ดู [Webhook Guide](WEBHOOK_GUIDE.md) สำหรับตัวอย่าง query/body, token lifecycle, init และ API จัดการปลายทาง
 
-แอปเตรียม database pool จาก `DATABASE_URL` โดยไม่ ping หรือแก้ schema ตอนเริ่ม `/health` ตรวจเฉพาะ HTTP server ไม่ตรวจ DB
+GET ส่ง query ที่ไม่ใช่ token เป็น JSON (ค่าเดี่ยวเป็น string, ค่าซ้ำเป็น array) ส่วน POST ส่ง raw body/Content-Type เดิม ทั้งสองวิธีใช้ URL และ method ปลายทางตาม config ของ token ตอบ 200 forwarded เมื่อปลายทางตอบ 2xx เท่านั้น
 
-## 4. Database และ migrations
+## 4. Database และ init
 
-เชื่อมต่อ PostgreSQL ตาม `DATABASE_URL` ใน `.env` ที่ root โดย base นี้ยังไม่มี schema, migration หรือ seed ข้อมูล เมื่อเพิ่ม API ที่ใช้ DB ให้สร้าง migration ตาม schema จริงและใช้ migration tool ของทีม ไม่มีการรัน migration อัตโนมัติ
+Backend ตรวจ DB ทุกครั้งก่อนเริ่ม HTTP server โดยใช้ PostgreSQL 13+ ตารางใช้ prefix bmsp_middleware_ และ ID เป็น UUID ใช้ `backend/internal/platform/database/init.sql` ไฟล์เดียว มี CREATE TABLE IF NOT EXISTS ไม่มี ALTER หรือคำสั่งลบข้อมูล ทำใน transaction พร้อม advisory lock รันซ้ำ UUID/config/sample คงเดิม ไม่สร้าง database ใหม่ ต้องมีสิทธิ์ CREATE ตาราง คำสั่ง go run ./cmd/migrate ใช้ init เองได้ ไม่มีการแปลง schema รุ่นเก่าอัตโนมัติ
+
+ดู [Webhook Guide](WEBHOOK_GUIDE.md) สำหรับ flow สร้าง key ก่อน, รับ sample และ map body
+
+Management API ใช้ session cookie และ RBAC ดู [Login/RBAC Guide](AUTH_GUIDE.md) สำหรับ Admin/Developer/User/Visitor, Profile และ FRONTEND_ORIGIN Startup ใช้ init.sql ไฟล์เดียวสร้าง users/sessions เพิ่ม โดยรักษา Webhook เดิม
 
 ## 5. เพิ่ม API ตาม resource/table
 
@@ -159,3 +163,5 @@ Router test ครอบคลุมเฉพาะ `/health` ที่ Docker h
 ระบบตั้ง HTTP timeouts, PostgreSQL connection pool และ graceful shutdown เมื่อได้รับ interrupt/SIGTERM: HTTP shutdown สูงสุด 10 วินาที ขณะที่ Compose ให้เวลา stop 15 วินาที Logs เป็น JSON พร้อม request ID โดยไม่ log raw driver errors ซึ่งอาจมี secret
 
 ก่อนเปลี่ยน schema ให้ทดสอบ migration กับ development DB ตรวจ API/data compatibility และจัดลำดับ deployment ให้ schema พร้อมก่อนเปิดโค้ดใหม่ ดูแล dependencies, connection pool, error rate และสำรอง/ทดสอบ restore database ตามขั้นตอนของทีม
+
+Config ต่อ token รองรับ description, URL, method (GET/POST/PUT/PATCH/DELETE), original body/JSON template และเงื่อนไข field เท่ากับค่าแบบ AND ตั้งได้จากหน้าเว็บ Startup เรียก init อัตโนมัติโดยไม่แก้ไขข้อมูลเดิม API คืน id เป็น UUID string และ path {id} ใช้ UUID ดูรายละเอียดใน [Webhook Guide](WEBHOOK_GUIDE.md)

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"bmsp-soar-middleware/internal/config"
+	"bmsp-soar-middleware/internal/modules/auth"
+	"bmsp-soar-middleware/internal/modules/webhook"
 	"bmsp-soar-middleware/internal/platform/database"
 	"bmsp-soar-middleware/internal/platform/router"
 )
@@ -33,9 +35,16 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+	initCtx, initCancel := context.WithTimeout(context.Background(), 20*time.Second)
+	initErr := database.Migrate(initCtx, db)
+	initCancel()
+	if initErr != nil {
+		return errors.New("database initialization failed; check DATABASE_URL and schema permissions")
+	}
+	slog.Info("database schema ready")
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           router.New(),
+		Handler:           router.New(webhook.NewHandler(webhook.NewService(webhook.NewRepository(db))), auth.New(db, cfg.FrontendOrigin, cfg.AppEnv == "production", cfg.SetupSecret)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

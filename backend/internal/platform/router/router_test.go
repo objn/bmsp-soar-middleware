@@ -9,7 +9,7 @@ import (
 
 // TestDockerHealthcheck covers the endpoint used by the Dockerfile HEALTHCHECK.
 func TestDockerHealthcheck(t *testing.T) {
-	handler := New()
+	handler := New(nil, nil)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/health", nil))
 

@@ -1,0 +1,88 @@
+package webhook
+
+import (
+	"encoding/json"
+	"errors"
+	"regexp"
+	"time"
+)
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+func validID(id string) bool { return uuidPattern.MatchString(id) }
+
+var (
+	ErrInvalid       = errors.New("invalid webhook configuration")
+	ErrToken         = errors.New("invalid webhook token")
+	ErrNotFound      = errors.New("webhook endpoint not found")
+	ErrDuplicate     = errors.New("token already exists")
+	ErrForward       = errors.New("webhook destination failed")
+	ErrPayload       = errors.New("payload does not satisfy the configured body rules")
+	ErrSkipped       = errors.New("webhook conditions did not match")
+	ErrNoSample      = errors.New("no sample received yet")
+	ErrCaptureLimit  = errors.New("too many active capture sessions")
+	ErrCaptureMethod = errors.New("receive test is waiting for a different HTTP method")
+)
+
+type Endpoint struct {
+	ID                string          `json:"id"`
+	Name              string          `json:"name"`
+	Description       string          `json:"description"`
+	DestinationURL    string          `json:"destination_url"`
+	DestinationMethod string          `json:"destination_method"`
+	BodyMode          string          `json:"body_mode"`
+	BodyTemplate      json.RawMessage `json:"body_template"`
+	Conditions        []Condition     `json:"conditions"`
+	CreatedAt         time.Time       `json:"created_at"`
+	CaptureOnly       bool            `json:"capture_only"`
+	Token             string          `json:"token"`
+}
+
+type CreateRequest struct {
+	Name              string          `json:"name"`
+	Description       string          `json:"description"`
+	DestinationURL    string          `json:"destination_url"`
+	DestinationMethod string          `json:"destination_method"`
+	BodyMode          string          `json:"body_mode"`
+	BodyTemplate      json.RawMessage `json:"body_template"`
+	Conditions        []Condition     `json:"conditions"`
+	Token             string          `json:"token"`
+	CaptureOnly       bool            `json:"capture_only"`
+}
+
+type UpdateRequest struct {
+	Token             string          `json:"token,omitempty"`
+	Name              string          `json:"name"`
+	Description       string          `json:"description"`
+	DestinationURL    string          `json:"destination_url"`
+	DestinationMethod string          `json:"destination_method"`
+	BodyMode          string          `json:"body_mode"`
+	BodyTemplate      json.RawMessage `json:"body_template"`
+	Conditions        []Condition     `json:"conditions"`
+	CaptureOnly       bool            `json:"capture_only"`
+}
+
+type Sample struct {
+	Method      string    `json:"method"`
+	ContentType string    `json:"content_type"`
+	Body        string    `json:"body"`
+	ReceivedAt  time.Time `json:"received_at"`
+}
+
+type PreviewRequest struct {
+	UpdateRequest
+	SampleBody  string `json:"sample_body"`
+	ContentType string `json:"content_type"`
+}
+type PreviewResult struct {
+	Status      string `json:"status"`
+	Method      string `json:"method"`
+	URL         string `json:"url"`
+	Body        string `json:"body"`
+	ContentType string `json:"content_type"`
+}
+
+type Condition struct {
+	Field  string          `json:"field"`
+	Equals json.RawMessage `json:"equals"`
+}

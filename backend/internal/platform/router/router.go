@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"bmsp-soar-middleware/internal/modules/auth"
 	"bmsp-soar-middleware/internal/modules/webhook"
 	"bmsp-soar-middleware/internal/platform/apidocs"
 	"bmsp-soar-middleware/internal/platform/response"
@@ -12,7 +13,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-func New() http.Handler {
+func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(cors, middleware.RequestID, requestLogger, recoverer)
 
@@ -20,8 +21,32 @@ func New() http.Handler {
 		response.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
-	r.Get("/webhook", webhook.Receive)
-	r.Post("/webhook", webhook.Receive)
+	r.Get("/webhook", webhooks.Receive)
+	r.Post("/webhook", webhooks.Receive)
+	r.Route("/api/v1", func(api chi.Router) {
+		api.Use(accounts.Safety)
+		api.Get("/auth/status", accounts.Status)
+		api.Post("/auth/setup", accounts.Setup)
+		api.Post("/auth/setup/verify", accounts.VerifySetup)
+		api.Post("/auth/login", accounts.Login)
+		api.With(accounts.Require("read")).Get("/auth/me", accounts.Me)
+		api.With(accounts.Require("read")).Patch("/auth/profile", accounts.Profile)
+		api.With(accounts.Require("read")).Post("/auth/logout", accounts.Logout)
+		api.With(accounts.Require("users")).Get("/users", accounts.Users)
+		api.With(accounts.Require("users")).Post("/users", accounts.CreateUser)
+		api.With(accounts.Require("users")).Patch("/users/{id}", accounts.UpdateUser)
+		api.With(accounts.Require("users")).Delete("/users/{id}", accounts.DeleteUser)
+		api.With(accounts.Require("read")).Get("/webhook-endpoints", webhooks.List)
+		api.With(accounts.Require("write")).Post("/webhook-endpoints", webhooks.Create)
+		api.With(accounts.Require("write")).Patch("/webhook-endpoints/{id}", webhooks.Update)
+		api.With(accounts.Require("delete")).Delete("/webhook-endpoints/{id}", webhooks.Delete)
+		api.With(accounts.Require("read")).Get("/webhook-endpoints/{id}/sample", webhooks.Sample)
+		api.With(accounts.Require("test")).Post("/webhook-endpoints/{id}/preview", webhooks.Preview)
+		api.With(accounts.Require("test")).Post("/webhook-preview", webhooks.Preview)
+		api.With(accounts.Require("test")).Get("/webhook-capture", webhooks.Capture)
+		api.With(accounts.Require("test")).Post("/webhook-capture", webhooks.Capture)
+		api.With(accounts.Require("test")).Delete("/webhook-capture", webhooks.Capture)
+	})
 
 	r.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/docs/", http.StatusMovedPermanently)
@@ -41,6 +66,11 @@ func New() http.Handler {
 func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
+		if origin := r.Header.Get("Origin"); origin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			w.Header().Add("Vary", "Origin")
+		}
 		w.Header().Set("Access-Control-Expose-Headers", "*")
 		if r.Method == http.MethodOptions {
 			w.Header().Add("Vary", "Access-Control-Request-Method")

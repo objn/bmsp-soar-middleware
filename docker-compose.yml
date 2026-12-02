@@ -9,6 +9,9 @@ services:
       APP_ENV: "${APP_ENV:-development}"
       PORT: "${PORT:?Set PORT in .env}"
       DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL in .env}"
+      FRONTEND_PORT: "${FRONTEND_PORT:?Set FRONTEND_PORT in .env}"
+      FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-}"
+      SETUP_SECRET: "${SETUP_SECRET:-}"
     ports:
       - "${PORT:?Set PORT in .env}:${PORT:?Set PORT in .env}"
     extra_hosts:
@@ -22,6 +25,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: "${VITE_API_BASE_URL:?Set VITE_API_BASE_URL in .env}"
+        PREFIX_DOMAIN: "${PREFIX_DOMAIN:-}"
     environment:
       PORT: "${FRONTEND_PORT:?Set FRONTEND_PORT in .env}"
     ports:
