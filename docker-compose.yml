@@ -1,4 +1,4 @@
-name: objn/bmsp-soar-middleware
+name: bmsp-soar-middleware
 
 services:
   api:
