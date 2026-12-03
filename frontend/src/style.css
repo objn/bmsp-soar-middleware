@@ -35,3 +35,5 @@
 .session-template-form { display: grid; gap: 12px; margin-bottom: 24px; }
 .session-management textarea, .session-metadata-step textarea { min-height: 160px; font-family: monospace; }
 .session-management code { overflow-wrap: anywhere; }
+
+.json-workspace.metadata-json-workspace { grid-template-columns: minmax(0, 1fr); }

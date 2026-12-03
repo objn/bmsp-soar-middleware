@@ -1,11 +1,13 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, defineAsyncComponent } from 'vue'
 import { apiJSON, can } from '../lib/api.js'
-import { parseMetadata } from '../lib/session.js'
+import { parseMetadata, metadataDiagnostics } from '../lib/session.js'
+const JsonTemplateEditor = defineAsyncComponent(() => import('./JsonTemplateEditor.vue'))
 const props = defineProps({ apiBase: String, userRole: String })
 const templates = ref([]), sessions = ref([]), endpoints = ref([])
 const filter = ref(''), name = ref(''), token = ref(''), metadata = ref('{}'), editId = ref('')
 const busy = ref(false), error = ref(''), notice = ref(''), deleteKey = ref(''), selected = ref(null)
+const metadataInvalid = computed(() => metadataDiagnostics(metadata.value).length > 0)
 let loadGeneration = 0
 const canWrite = computed(() => can(props.userRole, 'write'))
 const canDelete = computed(() => can(props.userRole, 'delete'))
@@ -26,7 +28,7 @@ function edit(item) {
 function endpointName(key) { return endpoints.value.find(e => e.token_key === key)?.name || 'Token เดิม / ยังไม่บันทึก / ถูกลบแล้ว' }
 async function refresh() { await load() }
 async function save() {
-  if (busy.value) return
+  if (busy.value || metadataInvalid.value) return
   busy.value = true; error.value = ''; notice.value = ''
   try {
     await apiJSON(props.apiBase, '/session-templates'+(editId.value ? '/'+editId.value : ''), { method: editId.value ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token.value, name: name.value, metadatas: parseMetadata(metadata.value) }) })
@@ -54,8 +56,8 @@ onMounted(refresh)
       <form v-if="canWrite" class="session-template-form" @submit.prevent="save">
         <label class="input-label">Webhook<select class="tester-select" v-model="token" required :disabled="busy"><option value="">เลือก Webhook (เลือกใหม่หาก token เดิมถูกเปลี่ยนหรือลบ)</option><option v-for="e in endpoints" :key="e.id" :value="e.token">{{ e.name }}</option></select></label>
         <label class="input-label">ชื่อแม่แบบ<input v-model="name" required maxlength="120" :disabled="busy" /></label>
-        <label class="input-label">Metadata JSON<textarea v-model="metadata" spellcheck="false" required :disabled="busy" /></label>
-        <div class="configuration-actions"><button class="button primary" :disabled="busy">{{ editId ? 'บันทึกการแก้ไข' : 'สร้างแม่แบบ' }}</button><button v-if="editId" class="button secondary" type="button" @click="reset">ยกเลิก</button></div>
+        <JsonTemplateEditor v-model="metadata" metadata-only :disabled="busy" />
+        <div class="configuration-actions"><button class="button primary" :disabled="busy || metadataInvalid">{{ editId ? 'บันทึกการแก้ไข' : 'สร้างแม่แบบ' }}</button><button v-if="editId" class="button secondary" type="button" @click="reset">ยกเลิก</button></div>
       </form>
       <div class="webhook-table-scroll"><table class="webhook-table"><thead><tr><th>ชื่อ / Webhook</th><th>Metadata</th><th>จัดการ</th></tr></thead><tbody>
         <tr v-if="!templates.length"><td colspan="3">ยังไม่มีแม่แบบ</td></tr>

@@ -2,10 +2,20 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildWebhookRequest } from '../src/lib/webhookRequest.js'
 import { listFields } from '../src/lib/bodyMapping.js'
-import { parseMetadata, registerSession } from '../src/lib/session.js'
+import { parseMetadata, registerSession, metadataDiagnostics } from '../src/lib/session.js'
 
 const id = '550e8400-e29b-41d4-a716-446655440000'
 const input = { apiBase: 'http://test', method: 'GET', token: 'test', queryMode: 'rows', queryRows: [{ enabled: true, name: 'event', value: 'test' }] }
+test('metadata editor diagnostics validate syntax, object shape and size without allowing JSONC', () => {
+  assert.deepEqual(metadataDiagnostics('{"customer":"Acme","ids":[1,2]}'), [])
+  for (const source of ['', '{', '{"customer":}', '{"a":1,}', '{/* note */"a":1}', '[]', 'null', '1']) {
+    const diagnostics = metadataDiagnostics(source)
+    assert.ok(diagnostics.length > 0, `must reject ${source}`)
+    assert.ok(diagnostics.every(item => item.severity === 'error' && item.from >= 0 && item.to <= source.length))
+  }
+  assert.match(metadataDiagnostics(JSON.stringify({ a: 'ก'.repeat(30000) }))[0].message, /64 KiB/)
+  assert.deepEqual(metadataDiagnostics('{"a":1}'), [], 'errors clear when corrected')
+})
 test('optional session is sent separately from incoming payload for GET and POST', () => {
   for (const method of ['GET', 'POST']) {
     const request = buildWebhookRequest({ ...input, method, session: id, body: '{"session":"body value"}' })

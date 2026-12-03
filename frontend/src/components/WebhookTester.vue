@@ -1,15 +1,17 @@
 <script setup>
 import { apiFetch as fetch } from '../lib/api.js'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { buildWebhookRequest } from '../lib/webhookRequest.js'
 import { apiJSON } from '../lib/api.js'
-import { parseMetadata, registerSession } from '../lib/session.js'
+import { parseMetadata, registerSession, metadataDiagnostics } from '../lib/session.js'
+const JsonTemplateEditor = defineAsyncComponent(() => import('./JsonTemplateEditor.vue'))
 
 const props = defineProps({ apiBase: { type: String, required: true }, initialToken: { type: String, default: '' }, initialMethod:{type:String,default:'POST'}, selectedName: { type:String,default:'' } })
 const emit = defineEmits(['received'])
 const token = ref(props.initialToken)
 watch(() => props.initialToken, value => { token.value = value })
 const sessionMode = ref('none'), sessionID = ref(''), sessionMetadata = ref('{}'), sessionTemplates = ref([]), selectedTemplate = ref(''), sessionBusy = ref(false)
+const metadataInvalid = computed(() => metadataDiagnostics(sessionMetadata.value).length > 0)
 let sessionGeneration = 0
 watch(token, async () => {
  const generation = ++sessionGeneration
@@ -19,6 +21,7 @@ watch(token, async () => {
 }, { immediate:true })
 function useTemplate() { const item = sessionTemplates.value.find(t=>t.id===selectedTemplate.value); if (item) sessionMetadata.value=JSON.stringify(item.metadatas,null,2) }
 async function createSession() {
+ if (sessionBusy.value || metadataInvalid.value) return
  sessionBusy.value=true; requestError.value=''
  const generation=sessionGeneration
  try { const item=await registerSession(props.apiBase,token.value,parseMetadata(sessionMetadata.value)); if (generation===sessionGeneration) sessionID.value=item.session }
@@ -90,8 +93,8 @@ async function sendWebhook() {
           <select class="tester-select" id="session-mode" v-model="sessionMode" :disabled="sending || sessionBusy"><option value="none">ไม่ใช้ session</option><option value="existing">ใช้ UUID เดิม</option><option value="create">ลงทะเบียนจากแม่แบบ / JSON</option></select>
           <template v-if="sessionMode === 'create'">
             <label class="input-label">แม่แบบ<select class="tester-select" v-model="selectedTemplate" @change="useTemplate" :disabled="sending || sessionBusy"><option value="">กำหนด JSON เอง</option><option v-for="item in sessionTemplates" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
-            <label class="input-label">Metadata JSON<textarea v-model="sessionMetadata" spellcheck="false" :disabled="sending || sessionBusy" /></label>
-            <button class="button secondary" type="button" :disabled="sending || sessionBusy || !token" @click="createSession">{{ sessionBusy ? 'กำลังลงทะเบียน…' : sessionID ? 'สร้าง session ใหม่จาก JSON นี้' : 'ลงทะเบียน session' }}</button>
+            <JsonTemplateEditor v-model="sessionMetadata" metadata-only :disabled="sending || sessionBusy" />
+            <button class="button secondary" type="button" :disabled="sending || sessionBusy || !token || metadataInvalid" @click="createSession">{{ sessionBusy ? 'กำลังลงทะเบียน…' : sessionID ? 'สร้าง session ใหม่จาก JSON นี้' : 'ลงทะเบียน session' }}</button>
             <p class="input-help">ลงทะเบียนแล้วใช้ UUID เดิมซ้ำจนกดสร้างใหม่ หาก token ยังไม่บันทึก ให้เปิดทดสอบรับค่าก่อน</p>
           </template>
           <label v-if="sessionMode !== 'none'" class="input-label">Session UUID<input v-model="sessionID" :readonly="sessionMode === 'create'" :disabled="sending || sessionBusy" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /></label>

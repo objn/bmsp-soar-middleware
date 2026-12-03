@@ -1,4 +1,13 @@
 import { apiJSON } from './api.js'
+import { parse, printParseErrorCode } from 'jsonc-parser'
+
+export function metadataDiagnostics(source) {
+  const errors = []
+  parse(source, errors, { disallowComments: true, allowTrailingComma: false })
+  if (errors.length) return errors.slice(0, 50).map(error => ({ from: error.offset, to: Math.min(source.length, error.offset + Math.max(1, error.length)), severity: 'error', message: printParseErrorCode(error.error) }))
+  try { parseMetadata(source); return [] }
+  catch (cause) { return [{ from: 0, to: source.length, severity: 'error', message: cause.message }] }
+}
 
 export function parseMetadata(source) {
   const value = JSON.parse(source)

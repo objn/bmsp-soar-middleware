@@ -11,8 +11,9 @@ import { listFields } from '../lib/bodyMapping.js'
 import TemplateSourcePicker from './TemplateSourcePicker.vue'
 import { parseTemplate, templateDiagnostics, commentRanges } from '../lib/jsonTemplate.js'
 import { theme } from '../lib/theme.js'
+import { parseMetadata, metadataDiagnostics } from '../lib/session.js'
 
-const props = defineProps({ modelValue: String, sample: String, metadatas: { type: String, default: '' }, disabled: Boolean, sources: { type: Array, default: () => [] }, contextKey: String })
+const props = defineProps({ modelValue: String, metadataOnly: Boolean, sample: String, metadatas: { type: String, default: '' }, disabled: Boolean, sources: { type: Array, default: () => [] }, contextKey: String })
 const emit = defineEmits(['update:modelValue'])
 const host = ref(null)
 const copied = ref('')
@@ -49,7 +50,7 @@ function valueText(field) {
   return JSON.stringify(field.value)
 }
 function validate(value) {
-  try { parseTemplate(value); parseError.value = '' } catch (cause) { parseError.value = cause.message }
+  try { (props.metadataOnly ? parseMetadata : parseTemplate)(value); parseError.value = '' } catch (cause) { parseError.value = cause.message }
 }
 async function copy(field) {
   try {
@@ -72,7 +73,8 @@ const comments = ViewPlugin.fromClass(class {
 onMounted(() => {
   validate(props.modelValue)
   editor = new EditorView({ parent: host.value, doc: props.modelValue, extensions: [
-    basicSetup, json(), linter(view => templateDiagnostics(view.state.doc.toString())), variables, comments,
+    basicSetup, json(), linter(view => (props.metadataOnly ? metadataDiagnostics : templateDiagnostics)(view.state.doc.toString())),
+    ...(props.metadataOnly ? [] : [variables, comments]),
     editable.of(EditorView.editable.of(!props.disabled)),
     editorTheme.of(codeTheme()),
     syntaxHighlighting(HighlightStyle.define([
@@ -81,7 +83,7 @@ onMounted(() => {
       { tag: tags.punctuation, color: 'var(--syntax-punctuation)' },
     ])),
     EditorView.lineWrapping,
-    EditorView.contentAttributes.of({ 'aria-label': 'JSON ขาออก', spellcheck: 'false' }),
+    EditorView.contentAttributes.of({ 'aria-label': props.metadataOnly ? 'Metadata JSON' : 'JSON ขาออก', spellcheck: 'false' }),
     EditorView.updateListener.of(update => {
       if (update.docChanged) {
         const value = update.state.doc.toString()
@@ -93,6 +95,7 @@ onMounted(() => {
   ] })
 })
 watch(() => props.modelValue, value => {
+  validate(value)
   if (editor && value !== editor.state.doc.toString()) {
     syncing = true
     try { editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } }) }
@@ -106,8 +109,8 @@ onUnmounted(() => { editor?.destroy(); clearTimeout(copyTimer) })
 </script>
 
 <template>
-  <div class="json-workspace">
-    <aside class="variable-panel" aria-label="ตัวแปรขาเข้า">
+  <div class="json-workspace" :class="{ 'metadata-json-workspace': metadataOnly }">
+    <aside v-if="!metadataOnly" class="variable-panel" aria-label="ตัวแปรขาเข้า">
       <div class="json-panel-heading"><strong>ตัวแปรขาเข้า</strong><span>คลิก reference เพื่อคัดลอก</span></div>
       <p v-if="!fields.length" class="variable-empty">{{ sampleError ? 'JSON ขาเข้าไม่ถูกต้อง ตรวจข้อมูลในขั้นที่ 3' : 'ทดสอบรับค่าหรือวาง JSON ในขั้นที่ 3 เพื่อดูตัวแปรและค่า' }}</p>
       <div v-else class="variable-list">
@@ -120,10 +123,11 @@ onUnmounted(() => { editor?.destroy(); clearTimeout(copyTimer) })
       <p v-if="fields.length === 300" class="input-help">แสดงสูงสุด 300 ตัวแปร</p>
     </aside>
     <div class="template-panel">
-      <div class="json-panel-heading template-panel-heading"><div><strong>JSON ขาออก</strong><span v-pre>อ้างอิงค่า เช่น "{{body.event}}" หรือ "{{metadatas.customer}}"</span></div><TemplateSourcePicker :options="sources" :model-value="selectedSource" :disabled="disabled" @select="copyFrom" /></div>
+      <div class="json-panel-heading template-panel-heading"><div><strong>{{ metadataOnly ? 'Metadata JSON' : 'JSON ขาออก' }}</strong><template v-if="!metadataOnly"><span v-pre>อ้างอิงค่า เช่น "{{body.event}}" หรือ "{{metadatas.customer}}"</span></template></div><TemplateSourcePicker v-if="!metadataOnly" :options="sources" :model-value="selectedSource" :disabled="disabled" @select="copyFrom" /></div>
       <div ref="host" class="json-editor"></div>
       <p v-if="parseError" class="json-validation invalid" role="status">{{ parseError }}</p><p v-else class="json-validation" role="status">รูปแบบ JSON ถูกต้อง</p>
-      <p class="json-editor-help" v-pre>วาง reference ภายใน "…" เช่น "{{body.event}}" ระบบแทนค่าพร้อมชนิดข้อมูลเดิม ชื่อที่มีช่องว่างใช้ body#/path ตามแถบซ้าย ใส่ // comment หรือ /* comment */ ได้ ระบบเก็บ comment ไว้และตัดออกก่อนส่ง</p>
+      <p v-if="metadataOnly" class="json-editor-help">ใช้ JSON object เช่น {"customer":"Acme"} ขนาดไม่เกิน 64 KiB ไม่รองรับ comment หรือ comma ตัวสุดท้าย</p>
+      <template v-else><p class="json-editor-help" v-pre>วาง reference ภายใน "…" เช่น "{{body.event}}" ระบบแทนค่าพร้อมชนิดข้อมูลเดิม ชื่อที่มีช่องว่างใช้ body#/path ตามแถบซ้าย ใส่ // comment หรือ /* comment */ ได้ ระบบเก็บ comment ไว้และตัดออกก่อนส่ง</p></template>
     </div>
   </div>
 </template>

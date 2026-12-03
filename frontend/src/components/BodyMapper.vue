@@ -3,9 +3,10 @@ import { apiFetch as fetch } from '../lib/api.js'
 import { parseTemplate } from '../lib/jsonTemplate.js'
 import { apiJSON } from '../lib/api.js'
 import { parseMetadata } from '../lib/session.js'
-import { onUnmounted, ref, watch } from 'vue'
+import { onUnmounted, ref, watch, defineAsyncComponent } from 'vue'
 
 
+const JsonTemplateEditor = defineAsyncComponent(() => import('./JsonTemplateEditor.vue'))
 const props = defineProps({ apiBase: String, token: String, endpointId: String, template: String, mode: String, destinationUrl: String, destinationMethod: String, conditions: Array, refreshSignal: Number, active: Boolean })
 const emit = defineEmits(['update:template', 'update:mode', 'send-test'])
 const incomingMethod = ref('POST')
@@ -132,7 +133,7 @@ defineExpose({ waitForSample, waiting })
       <h3>Session metadata</h3>
       <p v-if="sampleSession" class="input-help">Session UUID: <code>{{ sampleSession }}</code></p>
       <label class="input-label">แหล่ง metadata สำหรับตัวแปรและ Preview<select class="tester-select" v-model="metadataSource" @change="selectMetadata"><option value="received">ข้อมูลที่รับจริง {{ sampleSession ? '(มี session)' : '(ไม่มี session)' }}</option><option v-for="item in sessionTemplates" :key="item.id" :value="item.id">แม่แบบ: {{ item.name }}</option><option value="custom">JSON ตัวอย่างที่กำหนดเอง</option></select></label>
-      <label v-if="metadataText || metadataSource === 'custom'" class="input-label">Metadata JSON<textarea v-model="metadataText" :readonly="metadataSource !== 'custom'" spellcheck="false" /></label>
+      <JsonTemplateEditor v-if="metadataText || metadataSource === 'custom'" v-model="metadataText" metadata-only :disabled="metadataSource !== 'custom'" />
       <p class="input-help">{{ metadataSource === 'received' ? 'แสดง metadata snapshot คู่กับ Body ที่รับมา' : 'ใช้ตัวอย่างนี้ช่วยเขียน JSON และ Preview เท่านั้น ไม่เติม metadata ให้คำขอจริง' }}</p>
     </section>
     <slot :sample-body="sampleBody" :metadatas="metadataText" />

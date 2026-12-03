@@ -12,8 +12,9 @@ async function component(name) {
   const { descriptor } = parse(await readFile(new URL(`../src/components/${name}.vue`, import.meta.url), 'utf8'))
   const code = compileScript(descriptor, { id: name, inlineTemplate: true }).content
     .replace(/from ["']vue["']/g, `from ${JSON.stringify(vueURL)}`)
+    .replace("const JsonTemplateEditor = defineAsyncComponent(() => import('./JsonTemplateEditor.vue'))", "const JsonTemplateEditor = { props: ['modelValue', 'disabled'], emits: ['update:modelValue'], setup(props, { emit }) { return () => stubH('textarea', { 'aria-label': 'Metadata JSON', value: props.modelValue, disabled: props.disabled, 'onUpdate:modelValue': value => emit('update:modelValue', value) }) } }")
     .replace(/from ['"]\.\.\/lib\/([^'"]+)['"]/g, (_, file) => `from ${JSON.stringify(new URL(`../src/lib/${file}`, import.meta.url).href)}`)
-  return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default
+  return (await import(`data:text/javascript;base64,${Buffer.from(`import { h as stubH } from ${JSON.stringify(vueURL)};\n${code}`).toString('base64')}`)).default
 }
 const flush = async () => { for (let i = 0; i < 30; i++) { await Promise.resolve(); await nextTick() } }
 const text = node => String(node.text || '') + node.children.map(text).join('')
@@ -71,6 +72,14 @@ test('session management creates and edits templates, confirms deletes, and resp
     const update = requests.find(r => r.options.method === 'PATCH')
     assert.equal(update.url, `http://test/api/v1/session-templates/${id}`)
     assert.deepEqual(JSON.parse(update.options.body), { token, name: 'Customer', metadatas: { customer: 'Acme' } })
+    const metadataEditor = ui.find(ui.root, n => n.type === 'textarea' && n.props['aria-label'] === 'Metadata JSON')
+    metadataEditor.props['onUpdate:modelValue']('{'); await flush()
+    assert.equal(button('สร้างแม่แบบ').props.disabled, true)
+    const writesBefore = requests.filter(r => r.options.method === 'POST').length
+    await form.props.onSubmit({ preventDefault() {} }); await flush()
+    assert.equal(requests.filter(r => r.options.method === 'POST').length, writesBefore)
+    metadataEditor.props['onUpdate:modelValue']('{}'); await flush()
+    assert.equal(button('สร้างแม่แบบ').props.disabled, false)
     button('ลบ').props.onClick(); await flush()
     assert.equal(requests.filter(r => r.options.method === 'DELETE').length, 0)
     await button('ยืนยันลบ').props.onClick(); await flush()
