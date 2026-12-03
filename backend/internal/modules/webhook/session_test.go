@@ -43,18 +43,18 @@ func (s *memorySessionStore) DeleteSession(_ context.Context, id string) error {
 	delete(s.sessions, id)
 	return nil
 }
-func (s *memorySessionStore) ListSessionTemplates(context.Context, string) ([]SessionTemplate, error) {
+func (s *memorySessionStore) ListSessionTemplates(context.Context) ([]SessionTemplate, error) {
 	items := []SessionTemplate{}
 	for _, item := range s.templates {
 		items = append(items, item)
 	}
 	return items, nil
 }
-func (s *memorySessionStore) SaveSessionTemplate(_ context.Context, id, key, name string, metadata json.RawMessage) (SessionTemplate, error) {
+func (s *memorySessionStore) SaveSessionTemplate(_ context.Context, id, name string, metadata json.RawMessage) (SessionTemplate, error) {
 	if id == "" {
 		id = sessionUUID
 	}
-	item := SessionTemplate{ID: id, TokenKey: key, Name: name, Metadatas: metadata}
+	item := SessionTemplate{ID: id, Name: name, Metadatas: metadata}
 	s.templates[id] = item
 	return item, nil
 }
@@ -141,6 +141,44 @@ func TestSessionKeyUsesStableStoredIdentity(t *testing.T) {
 	after, err := service.sessionKey(context.Background(), token, false)
 	if err != nil || before != after || after != store.endpoint.TokenKey {
 		t.Fatal("legacy token recall changed session identity")
+	}
+}
+
+func TestGlobalTemplatesDoNotAuthorizeCrossTokenSessions(t *testing.T) {
+	tokenA, tokenB := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	store := newMemorySessions(tokenA)
+	handler := NewHandler(NewService(store))
+	w := httptest.NewRecorder()
+	handler.SessionTemplates(w, httptest.NewRequest("POST", "/api/v1/session-templates", strings.NewReader(`{"name":"Shared metadata","metadatas":{"customer":"Example"}}`)))
+	if w.Code != 201 || strings.Contains(w.Body.String(), "token_key") {
+		t.Fatalf("template must be global: %d %s", w.Code, w.Body.String())
+	}
+	var template SessionTemplate
+	if err := json.Unmarshal(w.Body.Bytes(), &template); err != nil {
+		t.Fatal(err)
+	}
+	store.endpoint.MetadataTemplateID = template.ID
+	store.endpoint.MetadataTemplate = &template
+	w = httptest.NewRecorder()
+	handler.RegisterSession(w, httptest.NewRequest("POST", "/webhook/sessions?token="+tokenA, strings.NewReader(`{"metadatas":{"customer":"Real customer"}}`)))
+	if w.Code != 201 {
+		t.Fatalf("register: %d %s", w.Code, w.Body.String())
+	}
+	// A different webhook choosing the same template still cannot use A's UUID.
+	store.endpoint.Token = tokenB
+	store.hash = tokenB
+	w = httptest.NewRecorder()
+	handler.Receive(w, httptest.NewRequest("GET", "/webhook?token="+tokenB+"&session="+sessionUUID, nil))
+	if w.Code != 404 || store.sample.Session != "" {
+		t.Fatalf("shared template allowed cross-token session: %d %s", w.Code, w.Body.String())
+	}
+	store.endpoint.Token = tokenA
+	store.hash = tokenA
+	store.endpoint.CaptureOnly = true
+	w = httptest.NewRecorder()
+	handler.Receive(w, httptest.NewRequest("GET", "/webhook?token="+tokenA+"&session="+sessionUUID, nil))
+	if w.Code != 200 || store.sample.Session != sessionUUID || string(store.sample.Metadatas) != `{"customer":"Real customer"}` {
+		t.Fatal("owner session must use registered values, not template defaults")
 	}
 }
 

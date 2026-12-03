@@ -70,3 +70,9 @@ CREATE TABLE IF NOT EXISTS bmsp_middleware_sample_sessions (
     session_id UUID NOT NULL,
     metadatas JSONB NOT NULL
 );
+
+-- Metadata templates are global; the legacy token_key column is retained for upgrades.
+CREATE TABLE IF NOT EXISTS bmsp_middleware_endpoint_metadata (
+ endpoint_id UUID PRIMARY KEY REFERENCES bmsp_middleware_webhook_endpoints(id) ON DELETE CASCADE,
+ template_id UUID NOT NULL REFERENCES bmsp_middleware_session_templates(id) ON DELETE CASCADE
+);

@@ -36,7 +36,7 @@ test('management lists webhooks and opens Create with the existing record for ed
     remove(node) { node.parent?.children.splice(node.parent.children.indexOf(node), 1); node.parent = null },
   })
   const originalFetch = globalThis.fetch
-  const record = { id: '9bc2624a-893a-4241-868a-b3500a81de4b', name: 'Saved webhook', token: 'a'.repeat(32), destination_method: 'POST', destination_url: 'https://example.com', body_mode: 'template', body_template: { event: '{{body.event}}' }, body_template_source: '{\n // Keep this note when editing\n "event": "{{body.event}}"\n}' }
+  const record = { id: '9bc2624a-893a-4241-868a-b3500a81de4b', name: 'Saved webhook', token: 'a'.repeat(32), metadata_template_id: '550e8400-e29b-41d4-a716-446655440000', destination_method: 'POST', destination_url: 'https://example.com', body_mode: 'template', body_template: { event: '{{body.event}}' }, body_template_source: '{\n // Keep this note when editing\n "event": "{{body.event}}"\n}' }
   let records = [record]
   const requests = []
   globalThis.fetch = async (url, options) => {
@@ -77,6 +77,7 @@ test('management lists webhooks and opens Create with the existing record for ed
     const patch = requests.find(request => request.options?.method === 'PATCH')
     assert.equal(patch.url, 'http://test/api/v1/webhook-endpoints/9bc2624a-893a-4241-868a-b3500a81de4b')
     assert.equal(JSON.parse(patch.options.body).token, record.token)
+    assert.equal(JSON.parse(patch.options.body).metadata_template_id, record.metadata_template_id)
     assert.equal(JSON.parse(patch.options.body).body_template_source, record.body_template_source)
     assert.deepEqual(JSON.parse(patch.options.body).body_template, record.body_template)
     page.value = 'management'

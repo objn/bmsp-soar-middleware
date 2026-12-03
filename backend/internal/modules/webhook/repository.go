@@ -13,17 +13,25 @@ type Repository struct{ db *sql.DB }
 
 func NewRepository(db *sql.DB) *Repository { return &Repository{db} }
 
-const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token, COALESCE((SELECT source FROM bmsp_middleware_webhook_templates WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id),'') AS body_template_source, btrim(token_hash::text) AS token_identity`
+const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token, COALESCE((SELECT source FROM bmsp_middleware_webhook_templates WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id),'') AS body_template_source, btrim(token_hash::text) AS token_identity, (SELECT json_build_object('id',t.id,'name',t.name,'metadatas',t.metadatas,'created_at',t.created_at) FROM bmsp_middleware_endpoint_metadata m JOIN bmsp_middleware_session_templates t ON t.id=m.template_id WHERE m.endpoint_id=bmsp_middleware_webhook_endpoints.id) AS metadata_template`
 
 type rowScanner interface{ Scan(...any) error }
 
 func scanEndpoint(row rowScanner) (Endpoint, error) {
 	var item Endpoint
-	var template, conditions []byte
+	var template, conditions, metadataTemplate []byte
 	var tokenIdentity string
-	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token, &item.BodyTemplateSource, &tokenIdentity)
+	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token, &item.BodyTemplateSource, &tokenIdentity, &metadataTemplate)
 	if err != nil {
 		return Endpoint{}, err
+	}
+	if len(metadataTemplate) > 0 {
+		if err := json.Unmarshal(metadataTemplate, &item.MetadataTemplate); err != nil {
+			return Endpoint{}, err
+		}
+		if item.MetadataTemplate != nil {
+			item.MetadataTemplateID = item.MetadataTemplate.ID
+		}
 	}
 	item.TokenKey = tokenHash(tokenIdentity)
 	item.BodyTemplate = template
@@ -76,6 +84,11 @@ func (r *Repository) Create(ctx context.Context, input CreateRequest, hash strin
 	if err != nil {
 		return Endpoint{}, err
 	}
+	item.MetadataTemplate, err = saveEndpointMetadata(ctx, tx, item.ID, input.MetadataTemplateID)
+	if err != nil {
+		return Endpoint{}, err
+	}
+	item.MetadataTemplateID = input.MetadataTemplateID
 	if err = saveTemplateSource(ctx, tx, item.ID, input.BodyTemplateSource); err != nil {
 		return Endpoint{}, err
 	}
@@ -101,8 +114,8 @@ func (r *Repository) Update(ctx context.Context, id string, input UpdateRequest)
 	conditions, _ := json.Marshal(input.Conditions)
 	item, err := scanEndpoint(tx.QueryRowContext(ctx,
 		`UPDATE bmsp_middleware_webhook_endpoints SET name = $1, description = $2, destination_url = $3, destination_method = $4,
-         body_mode = $5, body_template = $6::jsonb, conditions = $7::jsonb, capture_only = $9, token_value = CASE WHEN $10 = '' THEN token_value ELSE $10 END, token_hash = CASE WHEN $10 = '' THEN token_hash ELSE $11 END WHERE id = $8 RETURNING `+endpointColumns,
-		input.Name, input.Description, input.DestinationURL, input.DestinationMethod, input.BodyMode, templateValue(input.BodyTemplate), string(conditions), id, input.CaptureOnly, input.Token, input.Token))
+         body_mode = $5, body_template = $6::jsonb, conditions = $7::jsonb, capture_only = $9, token_value = CASE WHEN $10 = '' THEN token_value ELSE $10 END, token_hash = CASE WHEN $10 = '' OR token_value=$10 OR btrim(token_hash::text)=$10 OR btrim(token_hash::text)=$12 THEN token_hash ELSE $11 END WHERE id = $8 RETURNING `+endpointColumns,
+		input.Name, input.Description, input.DestinationURL, input.DestinationMethod, input.BodyMode, templateValue(input.BodyTemplate), string(conditions), id, input.CaptureOnly, input.Token, input.Token, tokenHash(input.Token)))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return Endpoint{}, ErrDuplicate
@@ -112,6 +125,13 @@ func (r *Repository) Update(ctx context.Context, id string, input UpdateRequest)
 	}
 	if err != nil {
 		return Endpoint{}, err
+	}
+	if input.MetadataTemplateID != nil {
+		item.MetadataTemplate, err = saveEndpointMetadata(ctx, tx, id, *input.MetadataTemplateID)
+		if err != nil {
+			return Endpoint{}, err
+		}
+		item.MetadataTemplateID = *input.MetadataTemplateID
 	}
 	if err = saveTemplateSource(ctx, tx, id, input.BodyTemplateSource); err != nil {
 		return Endpoint{}, err

@@ -28,7 +28,7 @@ test('tester registers selected metadata, reuses UUID, and clears it when token 
   const initialToken = ref('a'.repeat(32)), requests = []
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options })
-    const data = url.includes('/session-templates') ? [{ id, name: 'Customer', metadatas: { customer: 'Acme' } }] : url.endsWith('/webhook-sessions') ? { session: id } : { status: 'captured' }
+    const data = url.endsWith('/webhook-endpoints') ? [{ token: initialToken.value, metadata_template: { id, name: 'Customer', metadatas: { customer: 'Acme' } } }] : url.endsWith('/webhook-sessions') ? { session: id } : { status: 'captured' }
     return { ok: true, status: url.endsWith('/webhook-sessions') ? 201 : 200, headers: new Headers(), json: async () => data, text: async () => JSON.stringify(data) }
   }
   const app = ui.renderer.createApp({ render: () => h(Tester, { apiBase: 'http://test', initialToken: initialToken.value }) })
@@ -36,8 +36,6 @@ test('tester registers selected metadata, reuses UUID, and clears it when token 
     app.mount(ui.root); await flush()
     const select = ui.find(ui.root, n => n.props.id === 'session-mode')
     select.props['onUpdate:modelValue']('create'); await flush()
-    const templateSelect = ui.find(ui.root, n => n.type === 'select' && n.children.some(c => text(c) === 'Customer'))
-    templateSelect.props['onUpdate:modelValue'](id); templateSelect.props.onChange(); await flush()
     await ui.find(ui.root, n => n.type === 'button' && text(n) === 'ลงทะเบียน session').props.onClick(); await flush()
     assert.deepEqual(JSON.parse(requests.find(r => r.url.endsWith('/webhook-sessions')).options.body).metadatas, { customer: 'Acme' })
     const form = ui.find(ui.root, n => n.type === 'form')
@@ -66,12 +64,14 @@ test('session management creates and edits templates, confirms deletes, and resp
   try {
     app.mount(ui.root); await flush()
     assert.ok(text(ui.root).includes('Customer'))
+    assert.ok(!text(ui.root).includes('กรอง Webhook'))
+    assert.equal(ui.find(ui.root, n => n.type === 'select'), undefined)
     button('แก้ไข').props.onClick(); await flush()
     const form = ui.find(ui.root, n => n.type === 'form')
     await form.props.onSubmit({ preventDefault() {} }); await flush()
     const update = requests.find(r => r.options.method === 'PATCH')
     assert.equal(update.url, `http://test/api/v1/session-templates/${id}`)
-    assert.deepEqual(JSON.parse(update.options.body), { token, name: 'Customer', metadatas: { customer: 'Acme' } })
+    assert.deepEqual(JSON.parse(update.options.body), { name: 'Customer', metadatas: { customer: 'Acme' } })
     const metadataEditor = ui.find(ui.root, n => n.type === 'textarea' && n.props['aria-label'] === 'Metadata JSON')
     metadataEditor.props['onUpdate:modelValue']('{'); await flush()
     assert.equal(button('สร้างแม่แบบ').props.disabled, true)
@@ -100,14 +100,14 @@ test('mapper exposes received metadata with body, previews selected template, an
     const data = url.includes('/sample') ? sample : url.includes('/session-templates') ? [{ id, name: 'Example', metadatas: { customer: 'Template' } }] : { status: 'ready', body: '{"customer":"Template"}', method: 'POST', url: 'https://example.com' }
     return { ok: true, status: 200, json: async () => data }
   }
-  const app = ui.renderer.createApp({ render: () => h(Mapper, { apiBase: 'http://test', token: 'a'.repeat(32), endpointId: id, mode: 'template', template: '{"customer":"{{metadatas.customer}}"}', destinationMethod: 'POST', destinationUrl: 'https://example.com', conditions: [], refreshSignal: refresh.value }, { default: values => h('pre', { class: 'mapper-context' }, JSON.stringify(values)) }) })
+  const app = ui.renderer.createApp({ render: () => h(Mapper, { apiBase: 'http://test', token: 'a'.repeat(32), endpointId: id, mode: 'template', template: '{"customer":"{{metadatas.customer}}"}', destinationMethod: 'POST', destinationUrl: 'https://example.com', metadataTemplate: { id, name: 'Example', metadatas: { customer: 'Template' } }, conditions: [], refreshSignal: refresh.value }, { default: values => h('pre', { class: 'mapper-context' }, JSON.stringify(values)) }) })
   const context = () => JSON.parse(ui.find(ui.root, n => n.props.class === 'mapper-context').text)
   try {
     app.mount(ui.root); await flush()
     assert.deepEqual(JSON.parse(context().metadatas), { customer: 'Received' })
     assert.deepEqual(JSON.parse(context().sampleBody), { event: 'alert' })
-    const source = ui.find(ui.root, n => n.type === 'select' && n.children.some(c => text(c) === 'แม่แบบ: Example'))
-    source.props['onUpdate:modelValue'](id); source.props.onChange(); await flush()
+    const source = ui.find(ui.root, n => n.type === 'select' && n.children.some(c => text(c) === 'แม่แบบของ Webhook: Example'))
+    source.props['onUpdate:modelValue']('template'); source.props.onChange(); await flush()
     const previewButton = ui.find(ui.root, n => n.type === 'button' && text(n) === 'ดูตัวอย่าง JSON ขาออก (ไม่ส่งจริง)')
     await previewButton.props.onClick(); await flush()
     const preview = JSON.parse(requests.find(r => r.url.endsWith('/webhook-preview')).options.body)

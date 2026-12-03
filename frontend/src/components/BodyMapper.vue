@@ -1,30 +1,24 @@
 <script setup>
 import { apiFetch as fetch } from '../lib/api.js'
 import { parseTemplate } from '../lib/jsonTemplate.js'
-import { apiJSON } from '../lib/api.js'
 import { parseMetadata } from '../lib/session.js'
 import { onUnmounted, ref, watch, defineAsyncComponent } from 'vue'
 
 
 const JsonTemplateEditor = defineAsyncComponent(() => import('./JsonTemplateEditor.vue'))
-const props = defineProps({ apiBase: String, token: String, endpointId: String, template: String, mode: String, destinationUrl: String, destinationMethod: String, conditions: Array, refreshSignal: Number, active: Boolean })
+const props = defineProps({ apiBase: String, token: String, endpointId: String, template: String, mode: String, destinationUrl: String, destinationMethod: String, conditions: Array, refreshSignal: Number, active: Boolean, metadataTemplate: Object })
 const emit = defineEmits(['update:template', 'update:mode', 'send-test'])
 const incomingMethod = ref('POST')
 const captureError = ref('')
 
 const sampleBody = ref('')
-const sampleSession = ref(''), metadataText = ref(''), metadataSource = ref('received'), sessionTemplates = ref([])
+const sampleSession = ref(''), metadataText = ref(''), metadataSource = ref('received')
 function selectMetadata() {
  if (metadataSource.value === 'received') metadataText.value = receivedMetadata
- else { const item=sessionTemplates.value.find(t=>t.id===metadataSource.value); metadataText.value=item ? JSON.stringify(item.metadatas,null,2) : '' }
+ else metadataText.value = metadataSource.value === 'template' && props.metadataTemplate ? JSON.stringify(props.metadataTemplate.metadatas,null,2) : ''
 }
 let receivedMetadata = ''
-let templateGeneration = 0
-async function loadTemplates() {
- const generation=++templateGeneration
- if(!props.token) return
- try { const items=await apiJSON(props.apiBase,'/session-templates?token='+encodeURIComponent(props.token)); if(generation===templateGeneration) sessionTemplates.value=items } catch { /* Unsaved tokens have no templates until capture starts. */ }
-}
+watch(() => props.metadataTemplate, item => { metadataSource.value=item ? 'template' : 'received'; selectMetadata() })
 const sampleType = ref('application/json')
 const receivedAt = ref('')
 const sampleMethod = ref('')
@@ -94,7 +88,6 @@ async function waitForSample() {
     const state = await response.json()
     if (!response.ok) throw new Error(state.error || 'เริ่มรอรับค่าไม่สำเร็จ')
     if (captureToken !== token) return
-    loadTemplates()
     timer = setInterval(pollCapture, 1000)
     pollCapture()
   } catch (cause) { stopWaiting(false); captureError.value = cause.message }
@@ -112,7 +105,7 @@ async function previewBody() {
     preview.value = result
   } catch (cause) { error.value = cause instanceof SyntaxError ? 'JSON ขาออกไม่ถูกต้อง กรุณาตรวจเครื่องหมายคำพูดและ comma' : cause.message } finally { previewing.value = false }
 }
-watch(() => props.token, () => { stopWaiting(); sampleBody.value = ''; receivedAt.value = ''; preview.value = null; error.value = ''; captureError.value = ''; notice.value = ''; incomingMethod.value = 'POST'; sampleSession.value=''; metadataText.value=''; receivedMetadata=''; metadataSource.value='received'; sessionTemplates.value=[]; loadSample(); loadTemplates() }, { immediate: true })
+watch(() => props.token, () => { stopWaiting(); sampleBody.value = ''; receivedAt.value = ''; preview.value = null; error.value = ''; captureError.value = ''; notice.value = ''; incomingMethod.value = 'POST'; sampleSession.value=''; metadataText.value=''; receivedMetadata=''; metadataSource.value='received'; metadataSource.value=props.metadataTemplate ? 'template' : 'received'; selectMetadata(); loadSample() }, { immediate: true })
 watch(() => props.endpointId, () => { stopWaiting(); loadSample() })
 watch(() => props.refreshSignal, () => waiting.value ? pollCapture() : loadSample())
 watch([metadataText, sampleBody, () => props.template, () => props.mode, () => props.destinationMethod, () => props.destinationUrl, () => props.conditions], () => { preview.value = null })
@@ -132,7 +125,7 @@ defineExpose({ waitForSample, waiting })
     <section class="workflow-step session-metadata-step">
       <h3>Session metadata</h3>
       <p v-if="sampleSession" class="input-help">Session UUID: <code>{{ sampleSession }}</code></p>
-      <label class="input-label">แหล่ง metadata สำหรับตัวแปรและ Preview<select class="tester-select" v-model="metadataSource" @change="selectMetadata"><option value="received">ข้อมูลที่รับจริง {{ sampleSession ? '(มี session)' : '(ไม่มี session)' }}</option><option v-for="item in sessionTemplates" :key="item.id" :value="item.id">แม่แบบ: {{ item.name }}</option><option value="custom">JSON ตัวอย่างที่กำหนดเอง</option></select></label>
+      <label class="input-label">แหล่ง metadata สำหรับตัวแปรและ Preview<select class="tester-select" v-model="metadataSource" @change="selectMetadata"><option value="received">ข้อมูลที่รับจริง {{ sampleSession ? '(มี session)' : '(ไม่มี session)' }}</option><option v-if="metadataTemplate" value="template">แม่แบบของ Webhook: {{ metadataTemplate.name }}</option><option value="custom">JSON ตัวอย่างที่กำหนดเอง</option></select></label>
       <JsonTemplateEditor v-if="metadataText || metadataSource === 'custom'" v-model="metadataText" metadata-only :disabled="metadataSource !== 'custom'" />
       <p class="input-help">{{ metadataSource === 'received' ? 'แสดง metadata snapshot คู่กับ Body ที่รับมา' : 'ใช้ตัวอย่างนี้ช่วยเขียน JSON และ Preview เท่านั้น ไม่เติม metadata ให้คำขอจริง' }}</p>
     </section>

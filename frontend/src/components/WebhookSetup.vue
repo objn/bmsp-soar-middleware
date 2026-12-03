@@ -1,6 +1,6 @@
 <script setup>
 import { apiFetch as fetch } from '../lib/api.js'
-import { can } from '../lib/api.js'
+import { can, apiJSON } from '../lib/api.js'
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import BodyMapper from './BodyMapper.vue'
 const JsonTemplateEditor = defineAsyncComponent(() => import('./JsonTemplateEditor.vue'))
@@ -19,6 +19,9 @@ async function details(item) {
 }
 const emit = defineEmits(['test-key', 'edit-key', 'create-key'])
 const endpoints = ref([])
+const metadataTemplates = ref([]), metadataTemplateId = ref('')
+const selectedMetadataTemplate = computed(() => metadataTemplates.value.find(item => item.id === metadataTemplateId.value) || null)
+async function loadMetadataTemplates() { try { metadataTemplates.value = await apiJSON(props.apiBase, '/session-templates') } catch (cause) { error.value = cause.message } }
 const editId = ref(null)
 const name = ref('')
 const description = ref('')
@@ -53,13 +56,13 @@ async function loadKeys() {
   } catch (cause) { error.value = cause.message }
 }
 function reset() {
-  editId.value = null; name.value = ''; description.value = ''; routeKey.value = ''; destinationUrl.value = ''
+  editId.value = null; metadataTemplateId.value = ''; name.value = ''; description.value = ''; routeKey.value = ''; destinationUrl.value = ''
   destinationMethod.value = 'POST'; bodyMode.value = 'original'; conditions.value = []
   bodyTemplate.value = '{\n  "message": "{{body.event}}",\n  "data": "{{body}}"\n}'
   error.value = ''; notice.value = ''
 }
 function select(item) {
-  editId.value = item.id; name.value = item.name; description.value = item.description || ''; routeKey.value = item.token || ''
+  editId.value = item.id; metadataTemplateId.value = item.metadata_template_id || ''; name.value = item.name; description.value = item.description || ''; routeKey.value = item.token || ''
   destinationUrl.value = item.destination_url; destinationMethod.value = item.destination_method || 'POST'
   bodyMode.value = item.body_mode || 'original'; bodyTemplate.value = item.body_template_source || JSON.stringify(item.body_template ?? { message: '{{body.event}}', data: '{{body}}' }, null, 2)
   conditions.value = (item.conditions || []).map(condition => ({ field: condition.field, value: JSON.stringify(condition.equals) }))
@@ -70,7 +73,7 @@ async function save() {
   if (busy.value || !canWrite.value) return
   busy.value = true; error.value = ''; notice.value = ''
   try {
-    const input = { name: name.value, description: description.value, destination_url: destinationUrl.value, destination_method: destinationMethod.value, token:routeKey.value, body_mode: bodyMode.value, body_template: bodyMode.value === 'template' ? parseTemplate(bodyTemplate.value) : null, body_template_source: bodyMode.value === 'template' ? bodyTemplate.value : '', conditions: conditionValues.value }
+    const input = { metadata_template_id: metadataTemplateId.value, name: name.value, description: description.value, destination_url: destinationUrl.value, destination_method: destinationMethod.value, token:routeKey.value, body_mode: bodyMode.value, body_template: bodyMode.value === 'template' ? parseTemplate(bodyTemplate.value) : null, body_template_source: bodyMode.value === 'template' ? bodyTemplate.value : '', conditions: conditionValues.value }
     const item = await request(editId.value ? `/${editId.value}` : '', { method: editId.value ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
     select(item)
     notice.value = 'บันทึกแล้ว'
@@ -90,8 +93,9 @@ async function remove(item) {
   catch (cause) { error.value = cause.message } finally { busy.value = false }
 }
 watch(() => props.refreshSignal, loadKeys)
+watch(() => props.active, active => { if (active) loadMetadataTemplates() })
 watch(() => props.view, view => { if (view === 'management') { deleteId.value = null; loadKeys() } })
-onMounted(loadKeys)
+onMounted(() => { loadKeys(); loadMetadataTemplates() })
 defineExpose({ reset })
 </script>
 
@@ -112,7 +116,12 @@ defineExpose({ reset })
             <div class="workflow-heading"><span class="workflow-number">2</span><div><h3>ตั้งชื่อ</h3><p>ตั้งชื่อให้จำได้ว่า webhook นี้รับข้อมูลอะไร</p></div></div>
             <div class="configuration-form"><label class="input-label">ชื่อ<input v-model="name" required maxlength="120" :disabled="busy" placeholder="เช่น Customer email" /></label><label class="input-label">คำอธิบาย<input v-model="description" maxlength="2000" :disabled="busy" placeholder="รายละเอียดเพิ่มเติม" /></label></div>
           </section>
-          <BodyMapper v-slot="{ sampleBody, metadatas }" :token="routeKey" :endpoint-id="editId" :api-base="apiBase" v-model:template="bodyTemplate" v-model:mode="bodyMode" :destination-url="destinationUrl" :destination-method="destinationMethod" :conditions="conditionValues" :refresh-signal="refreshSignal" :active="active" @send-test="method => emit('test-key', { id: editId, name, token: routeKey, method })">
+          <section class="workflow-step">
+            <h3>แม่แบบ Metadata ของ Webhook นี้</h3>
+            <label class="input-label">Metadata<select class="tester-select" v-model="metadataTemplateId" :disabled="busy"><option value="">ไม่ใช้แม่แบบ metadata</option><option v-for="item in metadataTemplates" :key="item.id" :value="item.id">{{ item.name }}</option><option v-if="metadataTemplateId && !selectedMetadataTemplate" :value="metadataTemplateId" disabled>แม่แบบเดิมถูกลบแล้ว กรุณาเลือกใหม่</option></select></label>
+            <p class="input-help">แม่แบบนี้ใช้แสดงตัวแปรและ Preview และเป็นตัวอย่างใน Tester ส่วน session จริงลงทะเบียนกับ token ของ Webhook นี้เสมอ</p>
+          </section>
+          <BodyMapper :metadata-template="selectedMetadataTemplate" v-slot="{ sampleBody, metadatas }" :token="routeKey" :endpoint-id="editId" :api-base="apiBase" v-model:template="bodyTemplate" v-model:mode="bodyMode" :destination-url="destinationUrl" :destination-method="destinationMethod" :conditions="conditionValues" :refresh-signal="refreshSignal" :active="active" @send-test="method => emit('test-key', { id: editId, name, token: routeKey, method, metadata_template_id: metadataTemplateId })">
             <section class="workflow-step destination-step">
               <div class="workflow-heading"><span class="workflow-number">4</span><div><h3>ตั้งค่าขาออก</h3><p>กำหนดว่าจะส่งไปที่ไหน ใช้ method อะไร และส่ง body แบบใด</p></div></div>
               <div class="configuration-form">

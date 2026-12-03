@@ -130,6 +130,8 @@ UI เรียงสร้าง Token → ตั้งชื่อ → method/
 สร้าง Token แล้วหน้าไม่เลื่อนหรือ focus ช่องถัดไปอัตโนมัติ ปุ่มเปิดหน้ายิงทดสอบเปิดแท็บใหม่พร้อม token/method และหน้าตั้งค่าเดิมรอรับค่าต่อ ปุ่มลบกดครั้งแรกเปลี่ยนเป็นปุ่มแดงยืนยันลบขนาดเดิม กดอีกครั้งจึงลบจริง
 # Webhook Session และ Metadata
 
+แม่แบบ metadata เป็นรายการกลาง เลือกจากหน้าตั้งค่า Webhook ว่า Webhook นี้ใช้แม่แบบใด โดยไม่ต้องเลือก Webhook หรือแม่แบบซ้ำใน Session Management หรือ Tester
+
 Session สำหรับ webhook แยกจาก session ที่ใช้ Login แต่ละ UUID เก็บ metadata จริงและอ้างอิง token แบบ soft relation (SHA-256 ของตัวอ้างอิง token ที่เก็บไว้ ซึ่งคงที่แม้ระบบจำค่า token รุ่นเก่าเพิ่มเติม) ไม่มี database FK หรือ cascade แม่แบบเป็นเพียงตัวอย่าง ไม่บังคับโครงสร้างของข้อมูลจริง และไม่เติมค่าให้ webhook อัตโนมัติ
 
 ## ลงทะเบียนจากระบบภายนอก
@@ -144,7 +146,7 @@ Session สำหรับ webhook แยกจาก session ที่ใช้
 
 จากนั้นส่ง `GET /webhook?token=<TOKEN>&session=<UUID>&event=alert` หรือ `POST /webhook?token=<TOKEN>&session=<UUID>` พร้อม Body ปกติ สามารถไม่ใส่ `session` ได้ สำหรับ GET ระบบไม่นำ `token` และ `session` ไปปะปนกับ Body ส่วน POST ไม่เปลี่ยน Body ที่รับมา
 
-ส่ง session ว่าง/ผิดรูปแบบ/ซ้ำตอบ `400`; UUID ที่ไม่พบ ถูกลบ หรือเป็นของ token อื่นตอบ `404` โดยไม่ส่งต่อ Token ผิดตอบ `401` การเปลี่ยน token ไม่ย้าย session/แม่แบบเก่าไป token ใหม่
+ส่ง session ว่าง/ผิดรูปแบบ/ซ้ำตอบ `400`; UUID ที่ไม่พบ ถูกลบ หรือเป็นของ token อื่นตอบ `404` โดยไม่ส่งต่อ Token ผิดตอบ `401` การเปลี่ยน token ไม่ย้าย session เก่าไป token ใหม่ ส่วนแม่แบบที่ Webhook เลือกไว้ยังคงเดิม
 
 ## ใช้กับ JSON ขาออก
 
@@ -162,17 +164,17 @@ Placeholder ทั้งค่าคงชนิดข้อมูลเดิ�
 
 ## ใช้ผ่านหน้าเว็บ
 
-- **Session Management** ใน sidebar มีแม่แบบหลายแบบต่อ token: สร้าง/แก้ไขชื่อและ JSON ตัวอย่าง รวมทั้งดูและลบ session UUID จริง การลบต้องกดยืนยันครั้งที่สอง ลบแม่แบบแล้ว session จริงยังใช้ได้
-- **Webhook Tester** เลือกไม่ใช้ session, ใส่ UUID เดิม หรือลงทะเบียน session จากแม่แบบ/JSON เอง แล้วใช้ UUID นั้นยิงทดสอบ กดสร้างใหม่เมื่ออยากเปลี่ยน metadata จริง
+- **Session Management** ใน sidebar มีแม่แบบกลางที่ใช้ร่วมกันได้หลาย Webhook: สร้าง/แก้ไขชื่อและ JSON ตัวอย่าง รวมทั้งดูและลบ session UUID จริง การลบต้องกดยืนยันครั้งที่สอง ลบแม่แบบแล้ว session จริงยังใช้ได้
+- **Webhook Tester** เลือกไม่ใช้ session, ใส่ UUID เดิม หรือลงทะเบียน session ใหม่ โดยโหลด JSON ตัวอย่างจากแม่แบบที่ Webhook เลือกไว้ให้แก้ค่าจริง แล้วใช้ UUID นั้นยิงทดสอบ กดสร้างใหม่เมื่ออยากเปลี่ยน metadata จริง
 - หาก token ยังไม่บันทึก ให้เปิด **ทดสอบรับค่า** ก่อน ผู้ Login ที่มีสิทธิ์ `test` ลงทะเบียนผ่าน `POST /api/v1/webhook-sessions` ด้วย `{"token":"...","metadatas":{}}` ได้เฉพาะ draft ที่กำลังรอรับค่า Public API ไม่รับ draft
-- หน้าตั้งค่า JSON ขาออกแสดง `body` และ `metadatas` ในตัวแปรขาเข้า คัดลอก reference ได้ เลือกข้อมูลรับจริง/แม่แบบ/JSON ตัวอย่างสำหรับ Preview โดยแม่แบบไม่เปลี่ยน session จริง
+- หน้าตั้งค่า JSON ขาออกแสดง `body` และ `metadatas` ในตัวแปรขาเข้า คัดลอก reference ได้ เลือกข้อมูลรับจริง/แม่แบบที่ Webhook เลือกไว้/JSON ตัวอย่างสำหรับ Preview โดยแม่แบบไม่เปลี่ยน session จริง
 - Sample เก็บ Body พร้อม UUID และ metadata snapshot ใน transaction เดียว คำขอถัดไปที่ไม่มี session จะล้าง context เก่า การลบ session ไม่ลบ snapshot ที่รับไว้แล้ว
 
 ## Management API และสิทธิ์
 
 | API | สิทธิ์ |
 | --- | --- |
-| `GET /api/v1/session-templates?token=...` | read |
+| `GET /api/v1/session-templates` | read |
 | `POST /api/v1/session-templates` | write |
 | `PATCH /api/v1/session-templates/{id}` | write |
 | `DELETE /api/v1/session-templates/{id}` | delete |
@@ -181,4 +183,6 @@ Placeholder ทั้งค่าคงชนิดข้อมูลเดิ�
 | `POST /api/v1/webhook-sessions` | test |
 | `DELETE /api/v1/webhook-sessions/{id}` | delete |
 
-สร้าง/แก้แม่แบบส่ง `{"token":"...","name":"Customer context","metadatas":{}}` ใช้ Login cookie และ CSRF/origin protection เดิม ไม่ใส่ตัวกรอง token เพื่อดูรายการเก่าที่ token ถูกลบหรือเปลี่ยนได้ การลบ webhook ไม่ลบแม่แบบหรือ session ตามไปด้วย Backend เพิ่มตารางที่ขาดผ่าน initialization เดิมเมื่อเริ่มระบบ ไม่ต้องแก้ข้อมูลเก่า
+สร้าง/แก้แม่แบบส่ง `{"name":"Customer context","metadatas":{}}` โดยไม่ส่ง token; เมื่อสร้าง/แก้ Webhook ส่ง `metadata_template_id` เป็น UUID ของแม่แบบ หรือ `""` เพื่อไม่ใช้แม่แบบ การ PATCH ที่ไม่ส่ง field นี้จะคงค่าเดิมไว้ ใช้ Login cookie และ CSRF/origin protection เดิม รายการแม่แบบแสดงทั้งหมด ส่วน session จริงยังมีตัวกรอง token ใน API ได้ การลบ webhook ไม่ลบแม่แบบหรือ session ตามไปด้วย Backend เพิ่มตารางที่ขาดผ่าน initialization เดิมเมื่อเริ่มระบบ ไม่ต้องแก้ข้อมูลเก่า
+
+แม่แบบเดิมทั้งหมดคงอยู่เป็นรายการกลางหลังอัปเกรด แต่ยังไม่มีแม่แบบที่เลือกให้ Webhook โดยอัตโนมัติ ให้เข้าไปเลือกและบันทึกจากหน้าตั้งค่า Webhook ก่อนใช้งาน แม้สอง Webhook ใช้แม่แบบเดียวกัน UUID ที่ register กับ token หนึ่งจะใช้กับอีก token ไม่ได้ และข้อมูลจริงไม่ถูกเติมจากแม่แบบ

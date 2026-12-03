@@ -66,26 +66,52 @@ func TestSessionPersistenceAndSoftRelations(t *testing.T) {
 	if err != nil || second.Session == session.Session {
 		t.Fatal("session UUIDs must be unique")
 	}
-	template, err := repo.SaveSessionTemplate(ctx, "", key, "Customer", metadata)
+	template, err := repo.SaveSessionTemplate(ctx, "", "Customer", metadata)
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherTemplate, err := repo.SaveSessionTemplate(ctx, "", key, "Other", json.RawMessage(`{}`))
+	otherTemplate, err := repo.SaveSessionTemplate(ctx, "", "Other", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repo.SaveSessionTemplate(ctx, template.ID, key, "Updated", metadata); err != nil {
+	if _, err = repo.SaveSessionTemplate(ctx, template.ID, "Updated", metadata); err != nil {
 		t.Fatal(err)
+	}
+	selectedID := template.ID
+	selected, err := service.Update(ctx, endpoint.ID, UpdateRequest{Name: endpoint.Name, DestinationURL: endpoint.DestinationURL, MetadataTemplateID: &selectedID})
+	if err != nil || selected.MetadataTemplateID != selectedID || selected.MetadataTemplate == nil {
+		t.Fatalf("webhook template selection failed: %+v %v", selected, err)
+	}
+	shared, err := service.Create(ctx, CreateRequest{Name: "Another webhook", DestinationURL: endpoint.DestinationURL, MetadataTemplateID: selectedID})
+	if err != nil || shared.MetadataTemplateID != selectedID {
+		t.Fatalf("template cannot be shared: %+v %v", shared, err)
+	}
+	if _, err = service.resolveSession(ctx, shared.Token, second.Session); err != ErrSessionNotFound {
+		t.Fatal("shared template permitted cross-token session")
 	}
 	if err = database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
+	}
+	reloaded, err := service.Authenticate(ctx, endpoint.Token)
+	if err != nil || reloaded.MetadataTemplateID != selectedID || reloaded.MetadataTemplate == nil || reloaded.MetadataTemplate.Name != "Updated" {
+		t.Fatalf("selection not persisted: %+v %v", reloaded, err)
+	}
+	// An omitted field preserves selection for older API callers; an empty value clears it.
+	preserved, err := service.Update(ctx, endpoint.ID, UpdateRequest{Name: endpoint.Name, DestinationURL: endpoint.DestinationURL})
+	if err != nil || preserved.MetadataTemplateID != selectedID {
+		t.Fatal("omitted metadata selection was cleared")
+	}
+	empty := ""
+	cleared, err := service.Update(ctx, shared.ID, UpdateRequest{Name: shared.Name, DestinationURL: shared.DestinationURL, MetadataTemplateID: &empty})
+	if err != nil || cleared.MetadataTemplate != nil || cleared.MetadataTemplateID != "" {
+		t.Fatal("explicitly clearing metadata template failed")
 	}
 	fresh := NewRepository(db)
 	sessions, err := fresh.ListSessions(ctx, key)
 	if err != nil || len(sessions) != 2 {
 		t.Fatalf("sessions not persisted: %+v %v", sessions, err)
 	}
-	templates, err := fresh.ListSessionTemplates(ctx, key)
+	templates, err := fresh.ListSessionTemplates(ctx)
 	if err != nil || len(templates) != 2 {
 		t.Fatalf("templates not persisted: %+v %v", templates, err)
 	}
@@ -99,6 +125,10 @@ func TestSessionPersistenceAndSoftRelations(t *testing.T) {
 	// Updating the template must not update the already registered session.
 	if err = fresh.DeleteSessionTemplate(ctx, template.ID); err != nil {
 		t.Fatal(err)
+	}
+	unlinked, lookupErr := service.Authenticate(ctx, endpoint.Token)
+	if lookupErr != nil || unlinked.MetadataTemplateID != "" || unlinked.MetadataTemplate != nil {
+		t.Fatal("deleted template remains selected")
 	}
 	stored, err := fresh.GetSession(ctx, key, session.Session)
 	if err != nil || !strings.Contains(string(stored.Metadatas), "Acme") {
@@ -132,7 +162,7 @@ func TestSessionPersistenceAndSoftRelations(t *testing.T) {
 	if _, err = fresh.GetSession(ctx, key, second.Session); err != nil {
 		t.Fatalf("endpoint deletion cascaded session: %v", err)
 	}
-	templates, err = fresh.ListSessionTemplates(ctx, key)
+	templates, err = fresh.ListSessionTemplates(ctx)
 	if err != nil || len(templates) != 1 || templates[0].ID != otherTemplate.ID {
 		t.Fatal("endpoint deletion cascaded templates")
 	}
@@ -156,6 +186,9 @@ func TestSessionPersistenceAndSoftRelations(t *testing.T) {
 	recalledKey, err := service.sessionKey(ctx, legacyToken, false)
 	if err != nil || recalledKey != legacyKey {
 		t.Fatalf("legacy token relation changed: %s %s %v", legacyKey, recalledKey, err)
+	}
+	if _, err = service.Update(ctx, legacyID, UpdateRequest{Name: "Legacy updated", DestinationURL: "https://example.com", Token: legacyToken}); err != nil {
+		t.Fatal(err)
 	}
 	if _, err = service.resolveSession(ctx, legacyToken, legacySession.Session); err != nil {
 		t.Fatalf("legacy session lost: %v", err)

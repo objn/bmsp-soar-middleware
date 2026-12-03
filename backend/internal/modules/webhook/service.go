@@ -55,6 +55,9 @@ func validDestination(name, destination string) bool {
 func (s *Service) List(ctx context.Context) ([]Endpoint, error) { return s.store.List(ctx) }
 func (s *Service) Create(ctx context.Context, input CreateRequest) (Endpoint, error) {
 	input.CaptureOnly = false
+	if input.MetadataTemplateID != "" && !validID(input.MetadataTemplateID) {
+		return Endpoint{}, ErrInvalid
+	}
 	if input.Token == "" {
 		data := make([]byte, 16)
 		if _, err := rand.Read(data); err != nil {
@@ -90,6 +93,9 @@ func (s *Service) Create(ctx context.Context, input CreateRequest) (Endpoint, er
 }
 func (s *Service) Update(ctx context.Context, id string, input UpdateRequest) (Endpoint, error) {
 	input.CaptureOnly = false
+	if input.MetadataTemplateID != nil && *input.MetadataTemplateID != "" && !validID(*input.MetadataTemplateID) {
+		return Endpoint{}, ErrInvalid
+	}
 	if input.Token != "" && !validToken(input.Token) {
 		return Endpoint{}, ErrInvalid
 	}

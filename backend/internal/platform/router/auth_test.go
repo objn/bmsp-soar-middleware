@@ -189,7 +189,7 @@ func TestAuthenticationAndRBAC(t *testing.T) {
 				sessionStatus = 201
 			}
 			status(t, request("POST", "/api/v1/webhook-sessions", sessionInput, c), sessionStatus)
-			templateInput := payload(t, map[string]any{"token": endpoint.Token, "name": "Customer", "metadatas": map[string]any{"customer": "Example"}})
+			templateInput := payload(t, map[string]any{"name": "Customer", "metadatas": map[string]any{"customer": "Example"}})
 			templateStatus := 403
 			if write == 200 {
 				templateStatus = 201

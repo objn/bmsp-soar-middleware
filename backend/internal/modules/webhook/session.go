@@ -23,7 +23,6 @@ type WebhookSession struct {
 }
 type SessionTemplate struct {
 	ID        string          `json:"id"`
-	TokenKey  string          `json:"token_key"`
 	Name      string          `json:"name"`
 	Metadatas json.RawMessage `json:"metadatas"`
 	CreatedAt time.Time       `json:"created_at"`
@@ -38,8 +37,8 @@ type sessionStore interface {
 	GetSession(context.Context, string, string) (WebhookSession, error)
 	ListSessions(context.Context, string) ([]WebhookSession, error)
 	DeleteSession(context.Context, string) error
-	ListSessionTemplates(context.Context, string) ([]SessionTemplate, error)
-	SaveSessionTemplate(context.Context, string, string, string, json.RawMessage) (SessionTemplate, error)
+	ListSessionTemplates(context.Context) ([]SessionTemplate, error)
+	SaveSessionTemplate(context.Context, string, string, json.RawMessage) (SessionTemplate, error)
 	DeleteSessionTemplate(context.Context, string) error
 }
 
@@ -227,37 +226,26 @@ func (h *Handler) SessionTemplates(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	token := r.URL.Query().Get("token")
-	var input sessionInput
+	var input struct {
+		Name      string          `json:"name"`
+		Metadatas json.RawMessage `json:"metadatas"`
+	}
 	if r.Method != "GET" {
 		if !decode(w, r, &input) {
 			return
 		}
-		token = input.Token
 		input.Name = strings.TrimSpace(input.Name)
 		if input.Name == "" || utf8.RuneCountInString(input.Name) > 120 || !validMetadata(input.Metadatas) {
 			responseSessionError(w, 400, "name and metadatas JSON object (max 64 KiB) are required")
 			return
 		}
 	}
-	key := ""
-	if token != "" {
-		var err error
-		key, err = h.service.sessionKey(ctx, token, true)
-		if err != nil {
-			h.sessionConfigurationError(w, err)
-			return
-		}
-	} else if r.Method != "GET" {
-		h.writeError(w, ErrInvalid)
-		return
-	}
 	var data any
 	var err error
 	if r.Method == "GET" {
-		data, err = store.ListSessionTemplates(ctx, key)
+		data, err = store.ListSessionTemplates(ctx)
 	} else {
-		data, err = store.SaveSessionTemplate(ctx, id, key, input.Name, input.Metadatas)
+		data, err = store.SaveSessionTemplate(ctx, id, input.Name, input.Metadatas)
 	}
 	if err != nil {
 		h.sessionConfigurationError(w, err)

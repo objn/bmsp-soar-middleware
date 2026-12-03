@@ -2044,7 +2044,7 @@
         "tags": [
           "Webhook sessions"
         ],
-        "summary": "List advisory metadata templates (read)",
+        "summary": "List global advisory metadata templates (read)",
         "security": [
           {
             "CookieAuth": []
@@ -2115,23 +2115,13 @@
             }
           }
         },
-        "parameters": [
-          {
-            "name": "token",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Filter by saved token, or an active draft capture token. Omit to include orphaned records from deleted/rotated tokens."
-          }
-        ]
+        "parameters": []
       },
       "post": {
         "tags": [
           "Webhook sessions"
         ],
-        "summary": "Create named metadata template (write)",
+        "summary": "Create global named metadata template (write); no webhook token required",
         "security": [
           {
             "CookieAuth": []
@@ -2216,7 +2206,7 @@
         "tags": [
           "Webhook sessions"
         ],
-        "summary": "Update metadata template (write); does not change registered sessions",
+        "summary": "Update global template (write); registered session values remain unchanged",
         "security": [
           {
             "CookieAuth": []
@@ -2511,6 +2501,13 @@
           "token_key": {
             "type": "string",
             "description": "SHA-256 of stored canonical token identity, stable across legacy token recall; used for session/template soft relations."
+          },
+          "metadata_template_id": {
+            "type": "string",
+            "description": "UUID of the global metadata template selected by this webhook, or empty string for none. On PATCH omit to preserve the selection; an empty string clears it. This is advisory and never injects runtime session data."
+          },
+          "metadata_template": {
+            "$ref": "#/components/schemas/SessionTemplate"
           }
         }
       },
@@ -2591,6 +2588,10 @@
             "maxLength": 32768,
             "description": "Optional JSONC editor source, up to 32 KiB UTF-8. Supports // line and /* block */ comments. In template mode this source is authoritative; backend compiles it into strict body_template JSON. Stored for editing/Copy from; never forwarded. No trailing commas.",
             "example": "{\n // All IPs\n \"blockip\": \"{{body.ip}}\"\n}"
+          },
+          "metadata_template_id": {
+            "type": "string",
+            "description": "UUID of the global metadata template selected by this webhook, or empty string for none. On PATCH omit to preserve the selection; an empty string clears it. This is advisory and never injects runtime session data."
           }
         }
       },
@@ -2671,6 +2672,10 @@
             "maxLength": 32768,
             "description": "Optional JSONC editor source, up to 32 KiB UTF-8. Supports // line and /* block */ comments. In template mode this source is authoritative; backend compiles it into strict body_template JSON. Stored for editing/Copy from; never forwarded. No trailing commas.",
             "example": "{\n // All IPs\n \"blockip\": \"{{body.ip}}\"\n}"
+          },
+          "metadata_template_id": {
+            "type": "string",
+            "description": "UUID of the global metadata template selected by this webhook, or empty string for none. On PATCH omit to preserve the selection; an empty string clears it. This is advisory and never injects runtime session data."
           }
         }
       },
@@ -3073,7 +3078,6 @@
         "type": "object",
         "required": [
           "id",
-          "token_key",
           "name",
           "metadatas",
           "created_at"
@@ -3082,9 +3086,6 @@
           "id": {
             "type": "string",
             "format": "uuid"
-          },
-          "token_key": {
-            "type": "string"
           },
           "name": {
             "type": "string",
@@ -3097,7 +3098,8 @@
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "description": "Global reusable metadata example. Choose one in webhook configuration; actual sessions remain owned by the registering webhook token."
       },
       "SessionRegistration": {
         "type": "object",
@@ -3113,14 +3115,10 @@
       "SessionTemplateInput": {
         "type": "object",
         "required": [
-          "token",
           "name",
           "metadatas"
         ],
         "properties": {
-          "token": {
-            "type": "string"
-          },
           "name": {
             "type": "string",
             "maxLength": 120

@@ -25,22 +25,25 @@ var (
 )
 
 type Endpoint struct {
-	TokenKey           string          `json:"token_key"`
-	ID                 string          `json:"id"`
-	Name               string          `json:"name"`
-	Description        string          `json:"description"`
-	DestinationURL     string          `json:"destination_url"`
-	DestinationMethod  string          `json:"destination_method"`
-	BodyMode           string          `json:"body_mode"`
-	BodyTemplate       json.RawMessage `json:"body_template"`
-	BodyTemplateSource string          `json:"body_template_source,omitempty"`
-	Conditions         []Condition     `json:"conditions"`
-	CreatedAt          time.Time       `json:"created_at"`
-	CaptureOnly        bool            `json:"capture_only"`
-	Token              string          `json:"token"`
+	MetadataTemplateID string           `json:"metadata_template_id"`
+	MetadataTemplate   *SessionTemplate `json:"metadata_template,omitempty"`
+	TokenKey           string           `json:"token_key"`
+	ID                 string           `json:"id"`
+	Name               string           `json:"name"`
+	Description        string           `json:"description"`
+	DestinationURL     string           `json:"destination_url"`
+	DestinationMethod  string           `json:"destination_method"`
+	BodyMode           string           `json:"body_mode"`
+	BodyTemplate       json.RawMessage  `json:"body_template"`
+	BodyTemplateSource string           `json:"body_template_source,omitempty"`
+	Conditions         []Condition      `json:"conditions"`
+	CreatedAt          time.Time        `json:"created_at"`
+	CaptureOnly        bool             `json:"capture_only"`
+	Token              string           `json:"token"`
 }
 
 type CreateRequest struct {
+	MetadataTemplateID string          `json:"metadata_template_id"`
 	Name               string          `json:"name"`
 	Description        string          `json:"description"`
 	DestinationURL     string          `json:"destination_url"`
@@ -54,6 +57,7 @@ type CreateRequest struct {
 }
 
 type UpdateRequest struct {
+	MetadataTemplateID *string         `json:"metadata_template_id,omitempty"`
 	Token              string          `json:"token,omitempty"`
 	Name               string          `json:"name"`
 	Description        string          `json:"description"`

@@ -18,6 +18,7 @@ const canUsers = computed(() => can(sessionUser.value?.role, 'users'))
 const token = ref('')
 const selectedName = ref('')
 const testMethod = ref('POST')
+const testMetadataTemplateId = ref('')
 const refreshSignal = ref(0)
 const health = ref('unchecked')
 const checking = ref(false)
@@ -38,6 +39,7 @@ function syncPage() {
     token.value = params.get('token') || ''
     selectedName.value = params.get('name') || ''
     testMethod.value = params.get('method') === 'GET' ? 'GET' : 'POST'
+    testMetadataTemplateId.value = params.get('metadata_template_id') || ''
   }
   enforcePage()
 }
@@ -47,7 +49,7 @@ function createWebhook() { setupForm.value?.reset(); openCreate() }
 function testKey(item) {
   if (!canTest.value) return
   const url = new URL(window.location.href)
-  url.hash = '/test?' + new URLSearchParams({ token: item.token || '', name: item.name || '', method: item.method || 'POST' })
+  url.hash = '/test?' + new URLSearchParams({ token: item.token || '', name: item.name || '', method: item.method || 'POST', metadata_template_id: item.metadata_template_id || '' })
   window.open(url.href, '_blank', 'noopener,noreferrer')
 }
 function authenticated(user) { sessionUser.value = user; setupRequired.value = false; authChecking.value = false; authError.value = ''; syncPage(); checkHealth() }
@@ -124,7 +126,7 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
         </section>
 
         <WebhookSetup ref="setupForm" :user-role="sessionUser.role" :view="activePage" :api-base="apiBase" :prefix-domain="prefixDomain" :active="activePage === 'create'" :refresh-signal="refreshSignal" @test-key="testKey" @edit-key="openCreate" @create-key="openCreate" />
-        <WebhookTester v-if="canTest" v-show="activePage === 'test'" :api-base="apiBase" :initial-token="token" :initial-method="testMethod" :selected-name="selectedName" @received="refreshSignal++" />
+        <WebhookTester v-if="canTest" v-show="activePage === 'test'" :api-base="apiBase" :initial-token="token" :initial-method="testMethod" :initial-metadata-template-id="testMetadataTemplateId" :selected-name="selectedName" @received="refreshSignal++" />
         <SessionManagement v-if="activePage === 'sessions'" :api-base="apiBase" :user-role="sessionUser.role" />
         <UserManagement v-if="activePage === 'users' && canUsers" :api-base="apiBase" :current-user="sessionUser" @updated-self="sessionUser = $event" />
         <footer class="page-footer"><span>BMSP SOAR Middleware</span><span>Integration starts here.</span></footer>
