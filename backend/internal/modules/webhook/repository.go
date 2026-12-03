@@ -13,17 +13,19 @@ type Repository struct{ db *sql.DB }
 
 func NewRepository(db *sql.DB) *Repository { return &Repository{db} }
 
-const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token, COALESCE((SELECT source FROM bmsp_middleware_webhook_templates WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id),'') AS body_template_source`
+const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token, COALESCE((SELECT source FROM bmsp_middleware_webhook_templates WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id),'') AS body_template_source, btrim(token_hash::text) AS token_identity`
 
 type rowScanner interface{ Scan(...any) error }
 
 func scanEndpoint(row rowScanner) (Endpoint, error) {
 	var item Endpoint
 	var template, conditions []byte
-	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token, &item.BodyTemplateSource)
+	var tokenIdentity string
+	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token, &item.BodyTemplateSource, &tokenIdentity)
 	if err != nil {
 		return Endpoint{}, err
 	}
+	item.TokenKey = tokenHash(tokenIdentity)
 	item.BodyTemplate = template
 	item.Conditions = []Condition{}
 	if len(conditions) > 0 {
@@ -129,7 +131,12 @@ func saveTemplateSource(ctx context.Context, tx *sql.Tx, id, source string) erro
 	return err
 }
 func (r *Repository) Delete(ctx context.Context, id string) error {
-	result, err := r.db.ExecContext(ctx, `DELETE FROM bmsp_middleware_webhook_endpoints WHERE id = $1`, id)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `DELETE FROM bmsp_middleware_webhook_endpoints WHERE id = $1`, id)
 	if err != nil {
 		return err
 	}
@@ -137,23 +144,48 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	if err == nil && count == 0 {
 		return ErrNotFound
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM bmsp_middleware_sample_sessions WHERE endpoint_id=$1`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r *Repository) SaveSample(ctx context.Context, id string, method, contentType string, body []byte, token string) error {
+	return r.SaveSampleWithSession(ctx, id, method, contentType, body, token, &Sample{})
+}
+func (r *Repository) SaveSampleWithSession(ctx context.Context, id string, method, contentType string, body []byte, token string, sample *Sample) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	if body == nil {
 		body = []byte{}
 	}
-	_, err := r.db.ExecContext(ctx, `WITH remembered AS (UPDATE bmsp_middleware_webhook_endpoints SET token_value=$5 WHERE id=$1 AND token_value IS NULL)
+	_, err = tx.ExecContext(ctx, `WITH remembered AS (UPDATE bmsp_middleware_webhook_endpoints SET token_value=$5 WHERE id=$1 AND token_value IS NULL)
 		INSERT INTO bmsp_middleware_webhook_samples(endpoint_id,request_method,content_type,body)
         VALUES($1,$2,$3,$4) ON CONFLICT(endpoint_id) DO UPDATE SET request_method=EXCLUDED.request_method,
         content_type=EXCLUDED.content_type,body=EXCLUDED.body,received_at=NOW()`, id, method, contentType, body, token)
-	return err
+	if err != nil {
+		return err
+	}
+	if sample.Session == "" {
+		_, err = tx.ExecContext(ctx, `DELETE FROM bmsp_middleware_sample_sessions WHERE endpoint_id=$1`, id)
+	} else {
+		_, err = tx.ExecContext(ctx, `INSERT INTO bmsp_middleware_sample_sessions(endpoint_id,session_id,metadatas) VALUES($1,$2,$3::jsonb) ON CONFLICT(endpoint_id) DO UPDATE SET session_id=EXCLUDED.session_id,metadatas=EXCLUDED.metadatas`, id, sample.Session, string(sample.Metadatas))
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 func (r *Repository) GetSample(ctx context.Context, id string) (Sample, error) {
 	var sample Sample
 	var body []byte
-	err := r.db.QueryRowContext(ctx, `SELECT request_method,content_type,body,received_at FROM bmsp_middleware_webhook_samples WHERE endpoint_id=$1`, id).Scan(&sample.Method, &sample.ContentType, &body, &sample.ReceivedAt)
+	err := r.db.QueryRowContext(ctx, `SELECT s.request_method,s.content_type,s.body,s.received_at,COALESCE(c.session_id::text,''),c.metadatas FROM bmsp_middleware_webhook_samples s LEFT JOIN bmsp_middleware_sample_sessions c ON c.endpoint_id=s.endpoint_id WHERE s.endpoint_id=$1`, id).Scan(&sample.Method, &sample.ContentType, &body, &sample.ReceivedAt, &sample.Session, &sample.Metadatas)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Sample{}, ErrNoSample
 	}

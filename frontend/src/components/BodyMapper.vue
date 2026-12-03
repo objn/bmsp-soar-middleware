@@ -1,6 +1,8 @@
 <script setup>
 import { apiFetch as fetch } from '../lib/api.js'
 import { parseTemplate } from '../lib/jsonTemplate.js'
+import { apiJSON } from '../lib/api.js'
+import { parseMetadata } from '../lib/session.js'
 import { onUnmounted, ref, watch } from 'vue'
 
 
@@ -10,6 +12,18 @@ const incomingMethod = ref('POST')
 const captureError = ref('')
 
 const sampleBody = ref('')
+const sampleSession = ref(''), metadataText = ref(''), metadataSource = ref('received'), sessionTemplates = ref([])
+function selectMetadata() {
+ if (metadataSource.value === 'received') metadataText.value = receivedMetadata
+ else { const item=sessionTemplates.value.find(t=>t.id===metadataSource.value); metadataText.value=item ? JSON.stringify(item.metadatas,null,2) : '' }
+}
+let receivedMetadata = ''
+let templateGeneration = 0
+async function loadTemplates() {
+ const generation=++templateGeneration
+ if(!props.token) return
+ try { const items=await apiJSON(props.apiBase,'/session-templates?token='+encodeURIComponent(props.token)); if(generation===templateGeneration) sessionTemplates.value=items } catch { /* Unsaved tokens have no templates until capture starts. */ }
+}
 const sampleType = ref('application/json')
 const receivedAt = ref('')
 const sampleMethod = ref('')
@@ -32,6 +46,8 @@ function stopWaiting(remove = true) {
 function applySample(sample) {
   let formatted = sample.body
   try { formatted = JSON.stringify(JSON.parse(sample.body), null, 2) } catch { /* Display non-JSON input as text. */ }
+  sampleSession.value = sample.session || ''; receivedMetadata = sample.metadatas ? JSON.stringify(sample.metadatas,null,2) : ''
+  metadataSource.value='received'; metadataText.value=receivedMetadata
   sampleBody.value = formatted; sampleType.value = sample.content_type || 'application/octet-stream'
   receivedAt.value = sample.received_at; sampleMethod.value = sample.method
   if (['GET', 'POST'].includes(sample.method)) incomingMethod.value = sample.method
@@ -69,7 +85,7 @@ async function waitForSample() {
   if (waiting.value) { stopWaiting(); return }
   const token = props.token
   if (!token) { captureError.value = 'ไม่มี token'; return }
-  sampleBody.value = ''; receivedAt.value = ''; preview.value = null
+  sampleBody.value = ''; receivedAt.value = ''; preview.value = null; sampleSession.value=''; metadataText.value=''; receivedMetadata=''; metadataSource.value='received'
   waiting.value = true; captureToken = token; captureError.value = ''
   notice.value = `กำลังรอ ${incomingMethod.value} เข้า URL ของ token นี้ คำขอถัดไปจะใช้เป็นตัวอย่างและไม่ส่งปลายทาง`
   try {
@@ -77,6 +93,7 @@ async function waitForSample() {
     const state = await response.json()
     if (!response.ok) throw new Error(state.error || 'เริ่มรอรับค่าไม่สำเร็จ')
     if (captureToken !== token) return
+    loadTemplates()
     timer = setInterval(pollCapture, 1000)
     pollCapture()
   } catch (cause) { stopWaiting(false); captureError.value = cause.message }
@@ -86,7 +103,7 @@ async function previewBody() {
   try {
     const response = await fetch(`${props.apiBase}/api/v1/webhook-preview`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({ body_mode: props.mode, body_template: props.mode === 'template' ? parseTemplate(props.template) : null, body_template_source: props.mode === 'template' ? props.template : '', conditions: props.conditions, destination_method: props.destinationMethod, destination_url: props.destinationUrl, sample_body: sampleBody.value, content_type: sampleType.value }),
+      body: JSON.stringify({ body_mode: props.mode, body_template: props.mode === 'template' ? parseTemplate(props.template) : null, body_template_source: props.mode === 'template' ? props.template : '', conditions: props.conditions, destination_method: props.destinationMethod, destination_url: props.destinationUrl, metadatas: metadataText.value ? parseMetadata(metadataText.value) : {}, sample_body: sampleBody.value, content_type: sampleType.value }),
     })
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'สร้างตัวอย่างไม่สำเร็จ')
@@ -94,10 +111,10 @@ async function previewBody() {
     preview.value = result
   } catch (cause) { error.value = cause instanceof SyntaxError ? 'JSON ขาออกไม่ถูกต้อง กรุณาตรวจเครื่องหมายคำพูดและ comma' : cause.message } finally { previewing.value = false }
 }
-watch(() => props.token, () => { stopWaiting(); sampleBody.value = ''; receivedAt.value = ''; preview.value = null; error.value = ''; captureError.value = ''; notice.value = ''; incomingMethod.value = 'POST'; loadSample() }, { immediate: true })
+watch(() => props.token, () => { stopWaiting(); sampleBody.value = ''; receivedAt.value = ''; preview.value = null; error.value = ''; captureError.value = ''; notice.value = ''; incomingMethod.value = 'POST'; sampleSession.value=''; metadataText.value=''; receivedMetadata=''; metadataSource.value='received'; sessionTemplates.value=[]; loadSample(); loadTemplates() }, { immediate: true })
 watch(() => props.endpointId, () => { stopWaiting(); loadSample() })
 watch(() => props.refreshSignal, () => waiting.value ? pollCapture() : loadSample())
-watch([sampleBody, () => props.template, () => props.mode, () => props.destinationMethod, () => props.destinationUrl, () => props.conditions], () => { preview.value = null })
+watch([metadataText, sampleBody, () => props.template, () => props.mode, () => props.destinationMethod, () => props.destinationUrl, () => props.conditions], () => { preview.value = null })
 onUnmounted(stopWaiting)
 defineExpose({ waitForSample, waiting })
 </script>
@@ -111,9 +128,16 @@ defineExpose({ waitForSample, waiting })
       <label class="input-label" for="sample-input">JSON ขาเข้าที่ได้รับ<textarea id="sample-input" v-model="sampleBody" spellcheck="false" placeholder='ข้อมูลที่ยิงเข้ามาจะแสดงที่นี่ เช่น {"event":"alert","data":[{"Incident ID":"123"}]}'></textarea></label>
       <p v-if="receivedAt" class="input-help">รับด้วย {{ sampleMethod }} · {{ sampleType }} · {{ new Date(receivedAt).toLocaleString() }}</p><p v-else class="input-help">ทดสอบรับค่าหรือวาง JSON ตัวอย่างเองก็ได้ หากยังไม่มีข้อมูลสามารถตั้งค่าปลายทางแล้วบันทึกก่อนได้</p>
     </section>
-    <slot :sample-body="sampleBody" />
+    <section class="workflow-step session-metadata-step">
+      <h3>Session metadata</h3>
+      <p v-if="sampleSession" class="input-help">Session UUID: <code>{{ sampleSession }}</code></p>
+      <label class="input-label">แหล่ง metadata สำหรับตัวแปรและ Preview<select class="tester-select" v-model="metadataSource" @change="selectMetadata"><option value="received">ข้อมูลที่รับจริง {{ sampleSession ? '(มี session)' : '(ไม่มี session)' }}</option><option v-for="item in sessionTemplates" :key="item.id" :value="item.id">แม่แบบ: {{ item.name }}</option><option value="custom">JSON ตัวอย่างที่กำหนดเอง</option></select></label>
+      <label v-if="metadataText || metadataSource === 'custom'" class="input-label">Metadata JSON<textarea v-model="metadataText" :readonly="metadataSource !== 'custom'" spellcheck="false" /></label>
+      <p class="input-help">{{ metadataSource === 'received' ? 'แสดง metadata snapshot คู่กับ Body ที่รับมา' : 'ใช้ตัวอย่างนี้ช่วยเขียน JSON และ Preview เท่านั้น ไม่เติม metadata ให้คำขอจริง' }}</p>
+    </section>
+    <slot :sample-body="sampleBody" :metadatas="metadataText" />
     <section v-if="mode === 'template' || sampleBody" class="mapping-tools">
-      <button type="button" class="button secondary preview-button" :disabled="previewing || !sampleBody" @click="previewBody">{{ previewing ? 'กำลังตรวจสอบ…' : 'ดูตัวอย่าง JSON ขาออก (ไม่ส่งจริง)' }}</button><p v-if="error" class="config-error" role="alert">{{ error }}</p>
+      <button type="button" class="button secondary preview-button" :disabled="previewing || (!sampleBody && !metadataText)" @click="previewBody">{{ previewing ? 'กำลังตรวจสอบ…' : 'ดูตัวอย่าง JSON ขาออก (ไม่ส่งจริง)' }}</button><p v-if="error" class="config-error" role="alert">{{ error }}</p>
       <div v-if="preview" class="mapped-preview"><strong>{{ preview.status === 'skipped' ? 'เงื่อนไขไม่ตรง — ไม่ส่งต่อ' : 'JSON ขาออกที่จะส่ง' }}</strong><code>{{ preview.method }} {{ preview.url || '(ยังไม่กำหนด URL)' }}</code><pre class="response-code">{{ preview.body || '(ไม่มี HTTP body)' }}</pre></div>
     </section>
   </div>

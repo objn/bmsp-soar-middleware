@@ -93,6 +93,10 @@ func TestAuthenticationAndRBAC(t *testing.T) {
 		return accountRequest(handler, method, path, body, cookie)
 	}
 	status(t, request("GET", "/api/v1/webhook-endpoints", "", nil), 401)
+	for _, path := range []string{"/api/v1/session-templates", "/api/v1/webhook-sessions"} {
+		status(t, request("GET", path, "", nil), 401)
+		status(t, request("POST", path, "{}", nil), 401)
+	}
 	status(t, request("POST", "/api/v1/users", `{}`, nil), 401)
 	w := request("GET", "/api/v1/auth/status", "", nil)
 	status(t, w, 200)
@@ -177,6 +181,31 @@ func TestAuthenticationAndRBAC(t *testing.T) {
 			}
 			status(t, request("DELETE", "/api/v1/webhook-capture?token="+strings.Repeat("b", 32), "", c), stopStatus)
 			status(t, request("GET", "/api/v1/users", "", c), manage)
+			status(t, request("GET", "/api/v1/session-templates", "", c), 200)
+			status(t, request("GET", "/api/v1/webhook-sessions", "", c), 200)
+			sessionInput := payload(t, map[string]any{"token": endpoint.Token, "metadatas": map[string]any{"customer": "Acme"}})
+			sessionStatus := 403
+			if test == 200 {
+				sessionStatus = 201
+			}
+			status(t, request("POST", "/api/v1/webhook-sessions", sessionInput, c), sessionStatus)
+			templateInput := payload(t, map[string]any{"token": endpoint.Token, "name": "Customer", "metadatas": map[string]any{"customer": "Example"}})
+			templateStatus := 403
+			if write == 200 {
+				templateStatus = 201
+			}
+			status(t, request("POST", "/api/v1/session-templates", templateInput, c), templateStatus)
+			var sessionID, templateID string
+			if err := db.QueryRow(`INSERT INTO bmsp_middleware_webhook_sessions(token_key,metadatas) VALUES(repeat('a',64),'{}') RETURNING id`).Scan(&sessionID); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.QueryRow(`INSERT INTO bmsp_middleware_session_templates(token_key,name,metadatas) VALUES(repeat('a',64),'Delete test','{}') RETURNING id`).Scan(&templateID); err != nil {
+				t.Fatal(err)
+			}
+			status(t, request("GET", "/api/v1/webhook-sessions/"+sessionID, "", c), 200)
+			status(t, request("PATCH", "/api/v1/session-templates/"+templateID, templateInput, c), write)
+			status(t, request("DELETE", "/api/v1/webhook-sessions/"+sessionID, "", c), remove)
+			status(t, request("DELETE", "/api/v1/session-templates/"+templateID, "", c), remove)
 			var deleteID string
 			if err := db.QueryRow(`INSERT INTO bmsp_middleware_webhook_endpoints(name,token_hash) VALUES('delete test',gen_random_uuid()::text) RETURNING id`).Scan(&deleteID); err != nil {
 				t.Fatal(err)

@@ -1,4 +1,6 @@
-export function buildWebhookRequest({ apiBase, method, token, queryMode, queryRows = [], rawQuery = '', bodyMode = 'json', body = '', contentType = 'text/plain' }) {
+import { isUUID } from './session.js'
+
+export function buildWebhookRequest({ apiBase, method, token, session = '', queryMode, queryRows = [], rawQuery = '', bodyMode = 'json', body = '', contentType = 'text/plain' }) {
   if (!apiBase) throw new Error('กรุณากำหนด VITE_API_BASE_URL ใน .env')
   if (!['GET', 'POST'].includes(method)) throw new Error('Webhook รองรับ GET และ POST')
   if (!token.trim()) throw new Error('กรุณาระบุ token ของ webhook')
@@ -14,13 +16,16 @@ export function buildWebhookRequest({ apiBase, method, token, queryMode, queryRo
       params.append(row.name, row.value)
     }
   }
+  if (params.has('session')) throw new Error('กรุณาใส่ session ในช่อง Session UUID แยกจาก query parameters')
+  if (session && !isUUID(session.trim())) throw new Error('Session ต้องเป็น UUID')
   if (params.has('token')) throw new Error('กรุณาใส่ token ในช่อง Webhook token แยกจาก query parameters')
 
   const withToken = new URLSearchParams({ token: token.trim() })
+  if (session.trim()) withToken.set('session', session.trim())
   for (const [name, value] of params) withToken.append(name, value)
   const base = `${apiBase.replace(/\/+$/, '')}/webhook`
   const url = `${base}?${withToken}`
-  const displayUrl = `${base}?token=••••${params.size ? `&${params}` : ''}`
+  const displayUrl = `${base}?token=••••${session.trim() ? `&session=${encodeURIComponent(session.trim())}` : ''}${params.size ? `&${params}` : ''}`
   const options = { method }
 
   if (method === 'POST' && bodyMode !== 'none') {

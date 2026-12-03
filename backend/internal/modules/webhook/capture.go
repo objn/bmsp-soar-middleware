@@ -54,7 +54,7 @@ func (s *Service) StopCapture(token string) {
 	defer s.captures.mu.Unlock()
 	delete(s.captures.items, token)
 }
-func (s *Service) captureInput(token, method, contentType string, body []byte) (bool, error) {
+func (s *Service) captureInput(token, method, contentType string, body []byte, sessions ...*WebhookSession) (bool, error) {
 	s.captures.mu.Lock()
 	defer s.captures.mu.Unlock()
 	s.captures.cleanup()
@@ -67,6 +67,10 @@ func (s *Service) captureInput(token, method, contentType string, body []byte) (
 	}
 	state.Listening = false
 	state.Sample = &Sample{Method: method, ContentType: contentType, Body: string(body), ReceivedAt: time.Now().UTC()}
+	if len(sessions) > 0 && sessions[0] != nil {
+		state.Sample.Session = sessions[0].Session
+		state.Sample.Metadatas = sessions[0].Metadatas
+	}
 	s.captures.items[token] = state
 	return true, nil
 }

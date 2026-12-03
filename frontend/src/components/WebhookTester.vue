@@ -2,11 +2,28 @@
 import { apiFetch as fetch } from '../lib/api.js'
 import { computed, ref, watch } from 'vue'
 import { buildWebhookRequest } from '../lib/webhookRequest.js'
+import { apiJSON } from '../lib/api.js'
+import { parseMetadata, registerSession } from '../lib/session.js'
 
 const props = defineProps({ apiBase: { type: String, required: true }, initialToken: { type: String, default: '' }, initialMethod:{type:String,default:'POST'}, selectedName: { type:String,default:'' } })
 const emit = defineEmits(['received'])
 const token = ref(props.initialToken)
 watch(() => props.initialToken, value => { token.value = value })
+const sessionMode = ref('none'), sessionID = ref(''), sessionMetadata = ref('{}'), sessionTemplates = ref([]), selectedTemplate = ref(''), sessionBusy = ref(false)
+let sessionGeneration = 0
+watch(token, async () => {
+ const generation = ++sessionGeneration
+ sessionMode.value = 'none'; sessionID.value = ''; sessionMetadata.value = '{}'; selectedTemplate.value = ''; sessionTemplates.value = []
+ if (!token.value) return
+ try { const data = await apiJSON(props.apiBase, '/session-templates?token='+encodeURIComponent(token.value)); if (generation === sessionGeneration) sessionTemplates.value = data } catch { /* A draft may not have an active capture yet. */ }
+}, { immediate:true })
+function useTemplate() { const item = sessionTemplates.value.find(t=>t.id===selectedTemplate.value); if (item) sessionMetadata.value=JSON.stringify(item.metadatas,null,2) }
+async function createSession() {
+ sessionBusy.value=true; requestError.value=''
+ const generation=sessionGeneration
+ try { const item=await registerSession(props.apiBase,token.value,parseMetadata(sessionMetadata.value)); if (generation===sessionGeneration) sessionID.value=item.session }
+ catch(cause) { if (generation===sessionGeneration) requestError.value=cause.message } finally { sessionBusy.value=false }
+}
 const method = ref(props.initialMethod)
 watch(() => props.initialMethod, value => { method.value = value })
 const queryMode = ref('rows')
@@ -19,7 +36,7 @@ const contentType = ref('text/plain')
 const sending = ref(false)
 const result = ref(null)
 const requestError = ref('')
-const requestInput = () => ({ apiBase: props.apiBase, method: method.value, token: token.value, queryMode: queryMode.value, queryRows: queryRows.value, rawQuery: rawQuery.value, bodyMode: bodyMode.value, body: body.value, contentType: contentType.value })
+const requestInput = () => ({ apiBase: props.apiBase, method: method.value, token: token.value, session: sessionMode.value === 'none' ? '' : sessionID.value, queryMode: queryMode.value, queryRows: queryRows.value, rawQuery: rawQuery.value, bodyMode: bodyMode.value, body: body.value, contentType: contentType.value })
 const preview = computed(() => {
   try { return buildWebhookRequest({ ...requestInput(), method: 'GET', token: token.value || 'preview' }).displayUrl }
   catch { return `${props.apiBase}/webhook?token=••••` }
@@ -38,8 +55,9 @@ function changeQueryMode(mode) {
 }
 
 async function sendWebhook() {
-  if (sending.value) return
+  if (sending.value || sessionBusy.value) return
   requestError.value = ''; result.value = null
+  if (sessionMode.value !== 'none' && !sessionID.value.trim()) { requestError.value = 'กรุณาใส่ UUID หรือกดลงทะเบียน session ก่อนส่ง'; return }
   let request
   try { request = buildWebhookRequest(requestInput()) } catch (error) { requestError.value = error.message; return }
   sending.value = true
@@ -68,6 +86,15 @@ async function sendWebhook() {
           <label class="input-label" for="test-token">Webhook token</label>
           <input id="test-token" v-model="token" type="text" required autocomplete="off" :disabled="sending" placeholder="วาง key ที่สร้างไว้" />
           <p class="input-help">ส่งเป็น query parameter token ทั้ง GET และ POST ค่านี้ไม่ถูกบันทึกใน browser storage</p>
+          <label class="input-label" for="session-mode">Session (ไม่บังคับ)</label>
+          <select class="tester-select" id="session-mode" v-model="sessionMode" :disabled="sending || sessionBusy"><option value="none">ไม่ใช้ session</option><option value="existing">ใช้ UUID เดิม</option><option value="create">ลงทะเบียนจากแม่แบบ / JSON</option></select>
+          <template v-if="sessionMode === 'create'">
+            <label class="input-label">แม่แบบ<select class="tester-select" v-model="selectedTemplate" @change="useTemplate" :disabled="sending || sessionBusy"><option value="">กำหนด JSON เอง</option><option v-for="item in sessionTemplates" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+            <label class="input-label">Metadata JSON<textarea v-model="sessionMetadata" spellcheck="false" :disabled="sending || sessionBusy" /></label>
+            <button class="button secondary" type="button" :disabled="sending || sessionBusy || !token" @click="createSession">{{ sessionBusy ? 'กำลังลงทะเบียน…' : sessionID ? 'สร้าง session ใหม่จาก JSON นี้' : 'ลงทะเบียน session' }}</button>
+            <p class="input-help">ลงทะเบียนแล้วใช้ UUID เดิมซ้ำจนกดสร้างใหม่ หาก token ยังไม่บันทึก ให้เปิดทดสอบรับค่าก่อน</p>
+          </template>
+          <label v-if="sessionMode !== 'none'" class="input-label">Session UUID<input v-model="sessionID" :readonly="sessionMode === 'create'" :disabled="sending || sessionBusy" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /></label>
           <label class="input-label" for="test-method">HTTP method ขาเข้า</label>
           <div class="endpoint-input"><select id="test-method" v-model="method" :disabled="sending"><option>GET</option><option>POST</option></select><code>/webhook</code></div>
 
@@ -94,7 +121,7 @@ async function sendWebhook() {
           <p v-else class="input-help get-body-note">GET ไม่ส่ง HTTP body ให้เพิ่ม payload ใน query parameters</p>
 
           <div class="request-destination"><span>REQUEST URL</span><code>{{ preview }}</code></div>
-          <button class="button primary send-button" type="submit" :disabled="sending">{{ sending ? 'กำลังส่ง…' : 'ส่งคำขอทดสอบ' }}</button>
+          <button class="button primary send-button" type="submit" :disabled="sending || sessionBusy">{{ sending ? 'กำลังส่ง…' : 'ส่งคำขอทดสอบ' }}</button>
         </form>
       </section>
 

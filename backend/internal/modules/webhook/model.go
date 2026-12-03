@@ -25,6 +25,7 @@ var (
 )
 
 type Endpoint struct {
+	TokenKey           string          `json:"token_key"`
 	ID                 string          `json:"id"`
 	Name               string          `json:"name"`
 	Description        string          `json:"description"`
@@ -66,16 +67,19 @@ type UpdateRequest struct {
 }
 
 type Sample struct {
-	Method      string    `json:"method"`
-	ContentType string    `json:"content_type"`
-	Body        string    `json:"body"`
-	ReceivedAt  time.Time `json:"received_at"`
+	Session     string          `json:"session,omitempty"`
+	Metadatas   json.RawMessage `json:"metadatas,omitempty"`
+	Method      string          `json:"method"`
+	ContentType string          `json:"content_type"`
+	Body        string          `json:"body"`
+	ReceivedAt  time.Time       `json:"received_at"`
 }
 
 type PreviewRequest struct {
 	UpdateRequest
-	SampleBody  string `json:"sample_body"`
-	ContentType string `json:"content_type"`
+	Metadatas   json.RawMessage `json:"metadatas,omitempty"`
+	SampleBody  string          `json:"sample_body"`
+	ContentType string          `json:"content_type"`
 }
 type PreviewResult struct {
 	Status      string `json:"status"`

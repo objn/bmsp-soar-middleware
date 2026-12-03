@@ -128,3 +128,57 @@ POST /api/v1/webhook-preview ใช้ preview ขาออกก่อนบั
 UI เรียงสร้าง Token → ตั้งชื่อ → method/ทดสอบรับค่า → ปลายทาง/method/body → บันทึก API รับค่า method ไม่ตรงกับ session ที่กำลังรอจะตอบ 405 โดยไม่ forward และไม่หยุด listener
 
 สร้าง Token แล้วหน้าไม่เลื่อนหรือ focus ช่องถัดไปอัตโนมัติ ปุ่มเปิดหน้ายิงทดสอบเปิดแท็บใหม่พร้อม token/method และหน้าตั้งค่าเดิมรอรับค่าต่อ ปุ่มลบกดครั้งแรกเปลี่ยนเป็นปุ่มแดงยืนยันลบขนาดเดิม กดอีกครั้งจึงลบจริง
+# Webhook Session และ Metadata
+
+Session สำหรับ webhook แยกจาก session ที่ใช้ Login แต่ละ UUID เก็บ metadata จริงและอ้างอิง token แบบ soft relation (SHA-256 ของตัวอ้างอิง token ที่เก็บไว้ ซึ่งคงที่แม้ระบบจำค่า token รุ่นเก่าเพิ่มเติม) ไม่มี database FK หรือ cascade แม่แบบเป็นเพียงตัวอย่าง ไม่บังคับโครงสร้างของข้อมูลจริง และไม่เติมค่าให้ webhook อัตโนมัติ
+
+## ลงทะเบียนจากระบบภายนอก
+
+เรียก `POST /webhook/sessions?token=<TOKEN>` ด้วย `Content-Type: application/json` โดย token ต้องเป็น webhook ที่บันทึกแล้ว ไม่ต้อง Login:
+
+```json
+{"metadatas":{"customer":"Acme","ticket_id":123,"tags":["production"]}}
+```
+
+ระบบตอบ `201` พร้อม `session` UUID, `token_key`, `metadatas` และ `created_at` เก็บ UUID ไปใช้ซ้ำได้ ไม่มีวันหมดอายุอัตโนมัติ metadata ต้องเป็น JSON object ไม่เกิน 64 KiB รองรับ nested object และ array
+
+จากนั้นส่ง `GET /webhook?token=<TOKEN>&session=<UUID>&event=alert` หรือ `POST /webhook?token=<TOKEN>&session=<UUID>` พร้อม Body ปกติ สามารถไม่ใส่ `session` ได้ สำหรับ GET ระบบไม่นำ `token` และ `session` ไปปะปนกับ Body ส่วน POST ไม่เปลี่ยน Body ที่รับมา
+
+ส่ง session ว่าง/ผิดรูปแบบ/ซ้ำตอบ `400`; UUID ที่ไม่พบ ถูกลบ หรือเป็นของ token อื่นตอบ `404` โดยไม่ส่งต่อ Token ผิดตอบ `401` การเปลี่ยน token ไม่ย้าย session/แม่แบบเก่าไป token ใหม่
+
+## ใช้กับ JSON ขาออก
+
+```json
+{
+  "event": "{{body.event}}",
+  "customer": "{{metadatas.customer}}",
+  "ticket": "{{metadatas.ticket_id}}",
+  "metadata": "{{metadatas}}",
+  "message": "Customer {{metadatas.customer}}"
+}
+```
+
+Placeholder ทั้งค่าคงชนิดข้อมูลเดิม รองรับ JSON Pointer เช่น `{{metadatas#/a~1b/field with space}}` ถ้าไม่ส่ง session จะมี `metadatas` เป็น `{}` field metadata ที่ไม่มีเป็น `null` เมื่อแทนทั้งค่า หรือข้อความว่างเมื่อแทรกใน string ส่วน field `body` ที่ขาดยังตอบ `422` ตามเดิม โหมดส่ง Body เดิมไม่เติม metadata เข้า Body; เงื่อนไขก่อนส่งต่อยังตรวจ Body เดิม
+
+## ใช้ผ่านหน้าเว็บ
+
+- **Session Management** ใน sidebar มีแม่แบบหลายแบบต่อ token: สร้าง/แก้ไขชื่อและ JSON ตัวอย่าง รวมทั้งดูและลบ session UUID จริง การลบต้องกดยืนยันครั้งที่สอง ลบแม่แบบแล้ว session จริงยังใช้ได้
+- **Webhook Tester** เลือกไม่ใช้ session, ใส่ UUID เดิม หรือลงทะเบียน session จากแม่แบบ/JSON เอง แล้วใช้ UUID นั้นยิงทดสอบ กดสร้างใหม่เมื่ออยากเปลี่ยน metadata จริง
+- หาก token ยังไม่บันทึก ให้เปิด **ทดสอบรับค่า** ก่อน ผู้ Login ที่มีสิทธิ์ `test` ลงทะเบียนผ่าน `POST /api/v1/webhook-sessions` ด้วย `{"token":"...","metadatas":{}}` ได้เฉพาะ draft ที่กำลังรอรับค่า Public API ไม่รับ draft
+- หน้าตั้งค่า JSON ขาออกแสดง `body` และ `metadatas` ในตัวแปรขาเข้า คัดลอก reference ได้ เลือกข้อมูลรับจริง/แม่แบบ/JSON ตัวอย่างสำหรับ Preview โดยแม่แบบไม่เปลี่ยน session จริง
+- Sample เก็บ Body พร้อม UUID และ metadata snapshot ใน transaction เดียว คำขอถัดไปที่ไม่มี session จะล้าง context เก่า การลบ session ไม่ลบ snapshot ที่รับไว้แล้ว
+
+## Management API และสิทธิ์
+
+| API | สิทธิ์ |
+| --- | --- |
+| `GET /api/v1/session-templates?token=...` | read |
+| `POST /api/v1/session-templates` | write |
+| `PATCH /api/v1/session-templates/{id}` | write |
+| `DELETE /api/v1/session-templates/{id}` | delete |
+| `GET /api/v1/webhook-sessions?token=...` | read |
+| `GET /api/v1/webhook-sessions/{id}` | read |
+| `POST /api/v1/webhook-sessions` | test |
+| `DELETE /api/v1/webhook-sessions/{id}` | delete |
+
+สร้าง/แก้แม่แบบส่ง `{"token":"...","name":"Customer context","metadatas":{}}` ใช้ Login cookie และ CSRF/origin protection เดิม ไม่ใส่ตัวกรอง token เพื่อดูรายการเก่าที่ token ถูกลบหรือเปลี่ยนได้ การลบ webhook ไม่ลบแม่แบบหรือ session ตามไปด้วย Backend เพิ่มตารางที่ขาดผ่าน initialization เดิมเมื่อเริ่มระบบ ไม่ต้องแก้ข้อมูลเก่า

@@ -80,7 +80,7 @@ func (s *Service) Create(ctx context.Context, input CreateRequest) (Endpoint, er
 	item, err := s.store.Create(ctx, input, input.Token)
 	if err == nil {
 		if state, captureErr := s.CaptureState(input.Token); captureErr == nil && state.Sample != nil {
-			_ = s.store.SaveSample(ctx, item.ID, state.Sample.Method, state.Sample.ContentType, []byte(state.Sample.Body), input.Token)
+			_ = s.recordSample(ctx, item.ID, state.Sample.Method, state.Sample.ContentType, []byte(state.Sample.Body), input.Token, state.Sample)
 		}
 	}
 	if err == nil {
@@ -126,8 +126,8 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Endpoint, err
 	}
 	return s.store.FindByToken(ctx, token, tokenHash(token))
 }
-func (s *Service) Forward(ctx context.Context, endpoint Endpoint, body []byte, contentType string) error {
-	req, err := prepareRequest(ctx, endpoint, body, contentType)
+func (s *Service) Forward(ctx context.Context, endpoint Endpoint, body []byte, contentType string, metadata ...json.RawMessage) error {
+	req, err := prepareRequest(ctx, endpoint, body, contentType, metadata...)
 	if err != nil {
 		return err
 	}
@@ -143,8 +143,8 @@ func (s *Service) Forward(ctx context.Context, endpoint Endpoint, body []byte, c
 	return nil
 }
 
-func prepareRequest(ctx context.Context, endpoint Endpoint, body []byte, contentType string) (*http.Request, error) {
-	body, contentType, err := preparePayload(endpoint, body, contentType)
+func prepareRequest(ctx context.Context, endpoint Endpoint, body []byte, contentType string, metadata ...json.RawMessage) (*http.Request, error) {
+	body, contentType, err := preparePayload(endpoint, body, contentType, metadata...)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +205,7 @@ func (s *Service) Sample(ctx context.Context, id string) (Sample, error) {
 	return s.store.GetSample(ctx, id)
 }
 func (s *Service) Preview(ctx context.Context, input PreviewRequest) (PreviewResult, error) {
-	if len(input.SampleBody) > maxBodyBytes {
+	if len(input.SampleBody) > maxBodyBytes || len(input.Metadatas) > 0 && !validMetadata(input.Metadatas) {
 		return PreviewResult{}, ErrInvalid
 	}
 	parsed, _, err := normalizeSource(input.BodyMode, input.BodyTemplate, input.BodyTemplateSource)
@@ -220,7 +220,7 @@ func (s *Service) Preview(ctx context.Context, input PreviewRequest) (PreviewRes
 	if method == "" || input.DestinationURL != "" && !validDestination("preview", input.DestinationURL) {
 		return PreviewResult{}, ErrInvalid
 	}
-	req, err := prepareRequest(ctx, Endpoint{BodyMode: mode, BodyTemplate: template, Conditions: conditions, DestinationMethod: method, DestinationURL: input.DestinationURL}, []byte(input.SampleBody), input.ContentType)
+	req, err := prepareRequest(ctx, Endpoint{BodyMode: mode, BodyTemplate: template, Conditions: conditions, DestinationMethod: method, DestinationURL: input.DestinationURL}, []byte(input.SampleBody), input.ContentType, input.Metadatas)
 	if err == ErrSkipped {
 		return PreviewResult{Status: "skipped", Method: method, URL: input.DestinationURL}, nil
 	}

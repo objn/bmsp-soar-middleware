@@ -9,7 +9,7 @@ import (
 )
 
 var fieldPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$`)
-var placeholderPattern = regexp.MustCompile(`\{\{body(?:\.([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)|(#(?:/[^{}]*)?))?\}\}`)
+var placeholderPattern = regexp.MustCompile(`\{\{(?:body|metadatas)(?:\.([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)|(#(?:/[^{}]*)?))?\}\}`)
 var pointerPattern = regexp.MustCompile(`^#(?:/(?:[^~{}]|~[01])*)*$`)
 
 func normalizeRules(mode string, template json.RawMessage, conditions []Condition) (string, json.RawMessage, []Condition, error) {
@@ -94,12 +94,12 @@ func lookup(body any, field string) (any, bool) {
 	return value, true
 }
 
-func preparePayload(endpoint Endpoint, body []byte, contentType string) ([]byte, string, error) {
+func preparePayload(endpoint Endpoint, body []byte, contentType string, metadata ...json.RawMessage) ([]byte, string, error) {
 	if len(endpoint.Conditions) == 0 && endpoint.BodyMode != "template" {
 		return body, contentType, nil
 	}
 	var payload any
-	if json.Unmarshal(body, &payload) != nil {
+	if json.Unmarshal(body, &payload) != nil && (len(endpoint.Conditions) > 0 || strings.Contains(string(endpoint.BodyTemplate), "{{body")) {
 		return nil, "", ErrPayload
 	}
 	for _, condition := range endpoint.Conditions {
@@ -120,7 +120,7 @@ func preparePayload(endpoint Endpoint, body []byte, contentType string) ([]byte,
 		return nil, "", ErrPayload
 	}
 	budget := maxBodyBytes
-	output, err := renderTemplate(template, payload, &budget)
+	output, err := renderTemplate(template, payload, &budget, metadata...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -131,12 +131,12 @@ func preparePayload(endpoint Endpoint, body []byte, contentType string) ([]byte,
 	return encoded, "application/json", nil
 }
 
-func renderTemplate(template, payload any, budget *int) (any, error) {
+func renderTemplate(template, payload any, budget *int, metadata ...json.RawMessage) (any, error) {
 	switch template := template.(type) {
 	case map[string]any:
 		result := map[string]any{}
 		for key, child := range template {
-			value, err := renderTemplate(child, payload, budget)
+			value, err := renderTemplate(child, payload, budget, metadata...)
 			if err != nil {
 				return nil, err
 			}
@@ -146,7 +146,7 @@ func renderTemplate(template, payload any, budget *int) (any, error) {
 	case []any:
 		result := make([]any, len(template))
 		for index, child := range template {
-			value, err := renderTemplate(child, payload, budget)
+			value, err := renderTemplate(child, payload, budget, metadata...)
 			if err != nil {
 				return nil, err
 			}
@@ -158,6 +158,16 @@ func renderTemplate(template, payload any, budget *int) (any, error) {
 		if len(matches) == 0 {
 			return template, nil
 		}
+		source := func(match []int) any {
+			if strings.HasPrefix(template[match[0]:match[1]], "{{metadatas") {
+				value := any(map[string]any{})
+				if len(metadata) > 0 && len(metadata[0]) > 0 {
+					_ = json.Unmarshal(metadata[0], &value)
+				}
+				return value
+			}
+			return payload
+		}
 		field := func(match []int) string {
 			if match[2] < 0 {
 				if match[4] >= 0 {
@@ -168,8 +178,8 @@ func renderTemplate(template, payload any, budget *int) (any, error) {
 			return template[match[2]:match[3]]
 		}
 		if len(matches) == 1 && matches[0][0] == 0 && matches[0][1] == len(template) {
-			value, exists := lookup(payload, field(matches[0]))
-			if !exists {
+			value, exists := lookup(source(matches[0]), field(matches[0]))
+			if !exists && !strings.HasPrefix(template[matches[0][0]:matches[0][1]], "{{metadatas") {
 				return nil, ErrPayload
 			}
 			encoded, err := json.Marshal(value)
@@ -182,15 +192,21 @@ func renderTemplate(template, payload any, budget *int) (any, error) {
 		var builder strings.Builder
 		position := 0
 		for _, match := range matches {
-			value, exists := lookup(payload, field(match))
-			if !exists {
+			value, exists := lookup(source(match), field(match))
+			if !exists && !strings.HasPrefix(template[match[0]:match[1]], "{{metadatas") {
 				return nil, ErrPayload
 			}
 			var text string
 			switch value := value.(type) {
 			case string:
 				text = value
-			case nil, bool, float64:
+			case nil:
+				if !exists {
+					text = ""
+				} else {
+					text = "null"
+				}
+			case bool, float64:
 				encoded, _ := json.Marshal(value)
 				text = string(encoded)
 			default:

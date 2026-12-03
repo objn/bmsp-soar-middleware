@@ -35,6 +35,25 @@ func (h *Handler) receiveJSON(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
 	query.Del("token")
+	sessions := query["session"]
+	if len(sessions) > 1 || len(sessions) == 1 && !validID(sessions[0]) {
+		responseSessionError(w, 400, "session must be a single UUID")
+		return
+	}
+	sessionID := query.Get("session")
+	query.Del("session")
+	session, err := h.service.resolveSession(ctx, tokens[0], sessionID)
+	if err != nil {
+		h.sessionError(w, err)
+		return
+	}
+	var metadata json.RawMessage
+	sample := &Sample{}
+	if session != nil {
+		metadata = session.Metadatas
+		sample.Session = session.Session
+		sample.Metadatas = metadata
+	}
 	var body []byte
 	contentType := "application/json"
 	if r.Method == http.MethodPost {
@@ -66,14 +85,14 @@ func (h *Handler) receiveJSON(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 413, "webhook body exceeds 1 MiB")
 		return
 	}
-	captured, captureErr := h.service.captureInput(tokens[0], r.Method, contentType, body)
+	captured, captureErr := h.service.captureInput(tokens[0], r.Method, contentType, body, session)
 	if captureErr != nil {
 		h.writeError(w, captureErr)
 		return
 	}
 	if captured {
 		if endpoint, err := h.service.Authenticate(ctx, tokens[0]); err == nil {
-			_ = h.service.Record(ctx, endpoint.ID, r.Method, contentType, body, tokens[0])
+			_ = h.service.recordSample(ctx, endpoint.ID, r.Method, contentType, body, tokens[0], sample)
 		}
 		response.JSON(w, 200, map[string]string{"status": "captured"})
 		return
@@ -83,7 +102,7 @@ func (h *Handler) receiveJSON(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, err)
 		return
 	}
-	if err := h.service.Record(ctx, endpoint.ID, r.Method, contentType, body, tokens[0]); err != nil {
+	if err := h.service.recordSample(ctx, endpoint.ID, r.Method, contentType, body, tokens[0], sample); err != nil {
 		h.writeError(w, err)
 		return
 	}
@@ -91,7 +110,7 @@ func (h *Handler) receiveJSON(w http.ResponseWriter, r *http.Request) {
 		response.JSON(w, 200, map[string]string{"status": "captured"})
 		return
 	}
-	if err := h.service.Forward(ctx, endpoint, body, contentType); err != nil {
+	if err := h.service.Forward(ctx, endpoint, body, contentType, metadata); err != nil {
 		if errors.Is(err, ErrSkipped) {
 			response.JSON(w, 200, map[string]string{"status": "skipped"})
 			return

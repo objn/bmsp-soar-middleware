@@ -31,6 +31,10 @@
     {
       "name": "User management",
       "description": "Admin manages all accounts and roles. Developer can view all users, create User accounts, and edit/delete non-Admin accounts without changing roles."
+    },
+    {
+      "name": "Webhook sessions",
+      "description": "UUID sessions and advisory metadata templates; separate from login sessions."
     }
   ],
   "paths": {
@@ -65,7 +69,7 @@
           "Webhook"
         ],
         "summary": "Receive a GET webhook",
-        "description": "Receives token in query. Other query fields form the input JSON. If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery.",
+        "description": "Receives token in query. Other query fields form the input JSON. If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery. Optional session UUID loads metadatas separately from body. No session yields {}. Missing metadata references become null (whole value) or empty text (interpolation); missing body references still return 422. Templates never supply runtime defaults.",
         "operationId": "receiveGetWebhook",
         "parameters": [
           {
@@ -80,6 +84,16 @@
               "type": "string"
             },
             "example": "test"
+          },
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "description": "Optional UUID registered for this token. Repeated, empty or malformed values return 400; unknown/deleted/wrong-token UUID returns 404. Excluded from GET payload.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -99,7 +113,7 @@
             }
           },
           "400": {
-            "description": "Missing, empty or repeated token; malformed query or unreadable body",
+            "description": "Missing, empty or repeated token; malformed query or unreadable body; malformed, empty or repeated session",
             "content": {
               "application/json": {
                 "schema": {
@@ -130,6 +144,16 @@
               "text/html": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found for this token; nothing is forwarded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -188,7 +212,7 @@
           "Webhook"
         ],
         "summary": "Receive a POST webhook",
-        "description": "Receives token in query. HTTP body is the input (maximum 1 MiB). If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery.",
+        "description": "Receives token in query. HTTP body is the input (maximum 1 MiB). If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery. Optional session UUID loads metadatas separately from body. No session yields {}. Missing metadata references become null (whole value) or empty text (interpolation); missing body references still return 422. Templates never supply runtime defaults.",
         "operationId": "receivePostWebhook",
         "requestBody": {
           "required": false,
@@ -231,7 +255,7 @@
             }
           },
           "400": {
-            "description": "Missing, empty or repeated token; malformed query or unreadable body",
+            "description": "Missing, empty or repeated token; malformed query or unreadable body; malformed, empty or repeated session",
             "content": {
               "application/json": {
                 "schema": {
@@ -262,6 +286,16 @@
               "text/html": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found for this token; nothing is forwarded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -335,6 +369,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/WebhookToken"
+          },
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "description": "Optional UUID registered for this token. Repeated, empty or malformed values return 400; unknown/deleted/wrong-token UUID returns 404. Excluded from GET payload.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ]
       }
@@ -1584,6 +1628,761 @@
           }
         }
       }
+    },
+    "/webhook/sessions": {
+      "post": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "Register a UUID session using a saved webhook token; no login required",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WebhookToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionRegistration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New UUID session; persists until deleted, no automatic expiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Exactly one token query value and metadata object (max 64 KiB) required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or unsaved webhook token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhook-sessions": {
+      "get": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "List registered sessions (read)",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sessions newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookSession"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID, name, token or metadata object (max 64 KiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required or expired (routing token failures return 400)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or CSRF/origin check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session/template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter by saved token, or an active draft capture token. Omit to include orphaned records from deleted/rotated tokens."
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "Register session (test); active draft captures are allowed",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Registered UUID session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID, name, token or metadata object (max 64 KiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required or expired (routing token failures return 400)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or CSRF/origin check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session/template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtectedSessionRegistration"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhook-sessions/{id}": {
+      "get": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "Read registered session (read)",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID, name, token or metadata object (max 64 KiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required or expired (routing token failures return 400)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or CSRF/origin check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session/template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter by saved token, or an active draft capture token. Omit to include orphaned records from deleted/rotated tokens."
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "Delete registered session (delete)",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted; existing sample snapshots retained"
+          },
+          "400": {
+            "description": "Invalid UUID, name, token or metadata object (max 64 KiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required or expired (routing token failures return 400)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or CSRF/origin check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session/template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/session-templates": {
+      "get": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "List advisory metadata templates (read)",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Templates newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionTemplate"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID, name, token or metadata object (max 64 KiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required or expired (routing token failures return 400)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or CSRF/origin check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session/template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter by saved token, or an active draft capture token. Omit to include orphaned records from deleted/rotated tokens."
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "Create named metadata template (write)",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID, name, token or metadata object (max 64 KiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required or expired (routing token failures return 400)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or CSRF/origin check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session/template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionTemplateInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/session-templates/{id}": {
+      "patch": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "Update metadata template (write); does not change registered sessions",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID, name, token or metadata object (max 64 KiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required or expired (routing token failures return 400)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or CSRF/origin check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session/template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionTemplateInput"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "Delete template (delete); registered sessions remain usable",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Template deleted"
+          },
+          "400": {
+            "description": "Invalid UUID, name, token or metadata object (max 64 KiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required or expired (routing token failures return 400)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or CSRF/origin check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session/template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1680,7 +2479,7 @@
           },
           "body_template": {
             "nullable": true,
-            "description": "JSON template supporting {{body}}, {{body.field.path}} and JSON pointer references such as {{body#/data/0/Incident ID}}. Field picker generates references for keys containing spaces.",
+            "description": "JSON template supporting {{body}}, {{body.field.path}} and JSON pointer references such as {{body#/data/0/Incident ID}}. Field picker generates references for keys containing spaces. Also supports {{metadatas}}, {{metadatas.field}} and {{metadatas#/path}} with the same type preservation. Absent metadata fields resolve to null or empty interpolated text.",
             "example": {
               "message": "{{body.event}}",
               "payload": "{{body}}"
@@ -1708,6 +2507,10 @@
             "maxLength": 32768,
             "description": "Optional JSONC editor source, up to 32 KiB UTF-8. Supports // line and /* block */ comments. In template mode this source is authoritative; backend compiles it into strict body_template JSON. Stored for editing/Copy from; never forwarded. No trailing commas.",
             "example": "{\n // All IPs\n \"blockip\": \"{{body.ip}}\"\n}"
+          },
+          "token_key": {
+            "type": "string",
+            "description": "SHA-256 of stored canonical token identity, stable across legacy token recall; used for session/template soft relations."
           }
         }
       },
@@ -1758,7 +2561,7 @@
           },
           "body_template": {
             "nullable": true,
-            "description": "JSON template supporting {{body}}, {{body.field.path}} and JSON pointer references such as {{body#/data/0/Incident ID}}. Field picker generates references for keys containing spaces.",
+            "description": "JSON template supporting {{body}}, {{body.field.path}} and JSON pointer references such as {{body#/data/0/Incident ID}}. Field picker generates references for keys containing spaces. Also supports {{metadatas}}, {{metadatas.field}} and {{metadatas#/path}} with the same type preservation. Absent metadata fields resolve to null or empty interpolated text.",
             "example": {
               "message": "{{body.event}}",
               "payload": "{{body}}"
@@ -1843,7 +2646,7 @@
           },
           "body_template": {
             "nullable": true,
-            "description": "JSON template supporting {{body}}, {{body.field.path}} and JSON pointer references such as {{body#/data/0/Incident ID}}. Field picker generates references for keys containing spaces.",
+            "description": "JSON template supporting {{body}}, {{body.field.path}} and JSON pointer references such as {{body#/data/0/Incident ID}}. Field picker generates references for keys containing spaces. Also supports {{metadatas}}, {{metadatas.field}} and {{metadatas#/path}} with the same type preservation. Absent metadata fields resolve to null or empty interpolated text.",
             "example": {
               "message": "{{body.event}}",
               "payload": "{{body}}"
@@ -1903,11 +2706,19 @@
           },
           "body": {
             "type": "string",
-            "description": "Latest received raw body. For incoming GET this is the JSON formed from query fields excluding token."
+            "description": "Latest received raw body. For incoming GET this is the JSON formed from query fields excluding token. Both token and session query parameters are excluded."
           },
           "received_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "session": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "metadatas": {
+            "$ref": "#/components/schemas/SessionMetadata",
+            "description": "Snapshot captured alongside this body. Retained after the session is deleted; omitted when no session was supplied."
           }
         }
       },
@@ -1948,7 +2759,7 @@
           },
           "body_template": {
             "nullable": true,
-            "description": "JSON template supporting {{body}}, {{body.field.path}} and JSON pointer references such as {{body#/data/0/Incident ID}}. Field picker generates references for keys containing spaces.",
+            "description": "JSON template supporting {{body}}, {{body.field.path}} and JSON pointer references such as {{body#/data/0/Incident ID}}. Field picker generates references for keys containing spaces. Also supports {{metadatas}}, {{metadatas.field}} and {{metadatas#/path}} with the same type preservation. Absent metadata fields resolve to null or empty interpolated text.",
             "example": {
               "message": "{{body.event}}",
               "payload": "{{body}}"
@@ -1968,6 +2779,9 @@
             "maxLength": 32768,
             "description": "Optional JSONC editor source, up to 32 KiB UTF-8. Supports // line and /* block */ comments. In template mode this source is authoritative; backend compiles it into strict body_template JSON. Stored for editing/Copy from; never forwarded. No trailing commas.",
             "example": "{\n // All IPs\n \"blockip\": \"{{body.ip}}\"\n}"
+          },
+          "metadatas": {
+            "$ref": "#/components/schemas/SessionMetadata"
           }
         }
       },
@@ -2221,6 +3035,113 @@
             "maxLength": 512,
             "writeOnly": true,
             "description": "SETUP_SECRET from the server root .env. Never exposed in the frontend bundle."
+          }
+        }
+      },
+      "SessionMetadata": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Arbitrary JSON object, at most 64 KiB of UTF-8 JSON. No template validation or default injection."
+      },
+      "WebhookSession": {
+        "type": "object",
+        "required": [
+          "session",
+          "token_key",
+          "metadatas",
+          "created_at"
+        ],
+        "properties": {
+          "session": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token_key": {
+            "type": "string",
+            "description": "SHA-256 of stored canonical token identity; stable across legacy token recall, changes on rotation. Application-level soft relation, no database FK."
+          },
+          "metadatas": {
+            "$ref": "#/components/schemas/SessionMetadata"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SessionTemplate": {
+        "type": "object",
+        "required": [
+          "id",
+          "token_key",
+          "name",
+          "metadatas",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token_key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "metadatas": {
+            "$ref": "#/components/schemas/SessionMetadata"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SessionRegistration": {
+        "type": "object",
+        "required": [
+          "metadatas"
+        ],
+        "properties": {
+          "metadatas": {
+            "$ref": "#/components/schemas/SessionMetadata"
+          }
+        }
+      },
+      "SessionTemplateInput": {
+        "type": "object",
+        "required": [
+          "token",
+          "name",
+          "metadatas"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "metadatas": {
+            "$ref": "#/components/schemas/SessionMetadata"
+          }
+        }
+      },
+      "ProtectedSessionRegistration": {
+        "type": "object",
+        "required": [
+          "token",
+          "metadatas"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "metadatas": {
+            "$ref": "#/components/schemas/SessionMetadata"
           }
         }
       }

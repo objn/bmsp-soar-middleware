@@ -48,3 +48,25 @@ CREATE TABLE IF NOT EXISTS bmsp_middleware_webhook_results (
     expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '24 hours')
 );
 CREATE INDEX IF NOT EXISTS bmsp_middleware_webhook_results_expiry_idx ON bmsp_middleware_webhook_results(expires_at);
+
+-- Application-level token relations; intentionally no FK or cascading deletes.
+CREATE TABLE IF NOT EXISTS bmsp_middleware_webhook_sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    token_key CHAR(64) NOT NULL,
+    metadatas JSONB NOT NULL CHECK (jsonb_typeof(metadatas) = 'object'),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS bmsp_webhook_sessions_token_idx ON bmsp_middleware_webhook_sessions(token_key);
+CREATE TABLE IF NOT EXISTS bmsp_middleware_session_templates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    token_key CHAR(64) NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    metadatas JSONB NOT NULL CHECK (jsonb_typeof(metadatas) = 'object'),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS bmsp_session_templates_token_idx ON bmsp_middleware_session_templates(token_key);
+CREATE TABLE IF NOT EXISTS bmsp_middleware_sample_sessions (
+    endpoint_id UUID PRIMARY KEY,
+    session_id UUID NOT NULL,
+    metadatas JSONB NOT NULL
+);

@@ -12,7 +12,7 @@ import TemplateSourcePicker from './TemplateSourcePicker.vue'
 import { parseTemplate, templateDiagnostics, commentRanges } from '../lib/jsonTemplate.js'
 import { theme } from '../lib/theme.js'
 
-const props = defineProps({ modelValue: String, sample: String, disabled: Boolean, sources: { type: Array, default: () => [] }, contextKey: String })
+const props = defineProps({ modelValue: String, sample: String, metadatas: { type: String, default: '' }, disabled: Boolean, sources: { type: Array, default: () => [] }, contextKey: String })
 const emit = defineEmits(['update:modelValue'])
 const host = ref(null)
 const copied = ref('')
@@ -36,8 +36,13 @@ function copyFrom(item) {
   selectedSource.value = item.id
   emit('update:modelValue', item.body_template_source || JSON.stringify(item.body_template, null, 2))
 }
-const fields = computed(() => { try { return listFields(JSON.parse(props.sample)) } catch { return [] } })
-const sampleError = computed(() => props.sample && !fields.value.length)
+const bodyFields = computed(() => { try { return listFields(JSON.parse(props.sample)) } catch { return [] } })
+const fields = computed(() => {
+ let metadataFields=[]
+ try { if(props.metadatas) metadataFields=listFields(JSON.parse(props.metadatas), '', 'metadatas', [], 'metadatas') } catch { /* Invalid metadata has its own validation. */ }
+ return [...bodyFields.value, ...metadataFields]
+})
+const sampleError = computed(() => props.sample && !bodyFields.value.length)
 function valueText(field) {
   if (field.type === 'array') return `Array (${field.value.length})`
   if (field.type === 'object') return `Object (${Object.keys(field.value).length})`
@@ -54,7 +59,7 @@ async function copy(field) {
     copyTimer = setTimeout(() => { copied.value = '' }, 2000)
   } catch { copied.value = ''; /* References remain selectable for manual copying. */ }
 }
-const matcher = new MatchDecorator({ regexp: /\{\{body(?:[^{}]*)\}\}/g, decoration: Decoration.mark({ class: 'cm-body-variable' }) })
+const matcher = new MatchDecorator({ regexp: /\{\{(?:body|metadatas)(?:[^{}]*)\}\}/g, decoration: Decoration.mark({ class: 'cm-body-variable' }) })
 const variables = ViewPlugin.fromClass(class {
   constructor(view) { this.decorations = matcher.createDeco(view) }
   update(update) { this.decorations = matcher.updateDeco(update, this.decorations) }
@@ -106,7 +111,7 @@ onUnmounted(() => { editor?.destroy(); clearTimeout(copyTimer) })
       <div class="json-panel-heading"><strong>ตัวแปรขาเข้า</strong><span>คลิก reference เพื่อคัดลอก</span></div>
       <p v-if="!fields.length" class="variable-empty">{{ sampleError ? 'JSON ขาเข้าไม่ถูกต้อง ตรวจข้อมูลในขั้นที่ 3' : 'ทดสอบรับค่าหรือวาง JSON ในขั้นที่ 3 เพื่อดูตัวแปรและค่า' }}</p>
       <div v-else class="variable-list">
-        <div v-for="field in fields" :key="field.pointer" class="variable-row" :style="{ paddingLeft: `${12 + Math.min(field.depth, 8) * 12}px` }">
+        <div v-for="field in fields" :key="field.reference" class="variable-row" :style="{ paddingLeft: `${12 + Math.min(field.depth, 8) * 12}px` }">
           <div class="variable-meta"><span>{{ field.type }}</span><span v-if="copied === field.reference" role="status">คัดลอกแล้ว</span></div>
           <button type="button" class="variable-reference" :title="`คัดลอก {{${field.reference}}}`" @click="copy(field)">{{ field.reference }}</button>
           <code class="variable-value">{{ valueText(field) }}</code>
@@ -115,7 +120,7 @@ onUnmounted(() => { editor?.destroy(); clearTimeout(copyTimer) })
       <p v-if="fields.length === 300" class="input-help">แสดงสูงสุด 300 ตัวแปร</p>
     </aside>
     <div class="template-panel">
-      <div class="json-panel-heading template-panel-heading"><div><strong>JSON ขาออก</strong><span v-pre>อ้างอิงค่า เช่น "{{body.event}}" หรือ "{{body}}"</span></div><TemplateSourcePicker :options="sources" :model-value="selectedSource" :disabled="disabled" @select="copyFrom" /></div>
+      <div class="json-panel-heading template-panel-heading"><div><strong>JSON ขาออก</strong><span v-pre>อ้างอิงค่า เช่น "{{body.event}}" หรือ "{{metadatas.customer}}"</span></div><TemplateSourcePicker :options="sources" :model-value="selectedSource" :disabled="disabled" @select="copyFrom" /></div>
       <div ref="host" class="json-editor"></div>
       <p v-if="parseError" class="json-validation invalid" role="status">{{ parseError }}</p><p v-else class="json-validation" role="status">รูปแบบ JSON ถูกต้อง</p>
       <p class="json-editor-help" v-pre>วาง reference ภายใน "…" เช่น "{{body.event}}" ระบบแทนค่าพร้อมชนิดข้อมูลเดิม ชื่อที่มีช่องว่างใช้ body#/path ตามแถบซ้าย ใส่ // comment หรือ /* comment */ ได้ ระบบเก็บ comment ไว้และตัดออกก่อนส่ง</p>

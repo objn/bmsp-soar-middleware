@@ -23,6 +23,7 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 
 	r.Get("/webhook", webhooks.Receive)
 	r.Post("/webhook", webhooks.Receive)
+	r.Post("/webhook/sessions", webhooks.RegisterSession)
 	r.Get("/webhook/results/{id}", webhooks.Result)
 	r.Route("/api/v1", func(api chi.Router) {
 		api.Use(accounts.Safety)
@@ -38,6 +39,14 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 		api.With(accounts.Require("users")).Patch("/users/{id}", accounts.UpdateUser)
 		api.With(accounts.Require("users")).Delete("/users/{id}", accounts.DeleteUser)
 		api.With(accounts.Require("read")).Get("/webhook-endpoints", webhooks.List)
+		api.With(accounts.Require("read")).Get("/session-templates", webhooks.SessionTemplates)
+		api.With(accounts.Require("write")).Post("/session-templates", webhooks.SessionTemplates)
+		api.With(accounts.Require("write")).Patch("/session-templates/{id}", webhooks.SessionTemplates)
+		api.With(accounts.Require("delete")).Delete("/session-templates/{id}", webhooks.SessionTemplates)
+		api.With(accounts.Require("read")).Get("/webhook-sessions", webhooks.Sessions)
+		api.With(accounts.Require("read")).Get("/webhook-sessions/{id}", webhooks.Sessions)
+		api.With(accounts.Require("test")).Post("/webhook-sessions", webhooks.Sessions)
+		api.With(accounts.Require("delete")).Delete("/webhook-sessions/{id}", webhooks.Sessions)
 		api.With(accounts.Require("write")).Post("/webhook-endpoints", webhooks.Create)
 		api.With(accounts.Require("write")).Patch("/webhook-endpoints/{id}", webhooks.Update)
 		api.With(accounts.Require("delete")).Delete("/webhook-endpoints/{id}", webhooks.Delete)

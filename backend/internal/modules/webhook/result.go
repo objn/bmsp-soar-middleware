@@ -209,7 +209,7 @@ func (h *Handler) Receive(w http.ResponseWriter, r *http.Request) {
 	} else {
 		payload := map[string]any{}
 		for key, values := range query {
-			if key == "token" {
+			if key == "token" || key == "session" {
 				continue
 			}
 			if len(values) == 1 {

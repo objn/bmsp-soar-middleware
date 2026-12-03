@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import WebhookSetup from './components/WebhookSetup.vue'
 import WebhookTester from './components/WebhookTester.vue'
+import SessionManagement from './components/SessionManagement.vue'
 import LoginView from './components/LoginView.vue'
 import UserManagement from './components/UserManagement.vue'
 import AccountModal from './components/AccountModal.vue'
@@ -23,15 +24,15 @@ const checking = ref(false)
 const setupForm = ref(null)
 const healthLabel = computed(() => ({ unchecked: 'ยังไม่ได้ตรวจสอบ', online: 'พร้อมใช้งาน', offline: 'เชื่อมต่อไม่ได้' })[health.value])
 const activePage = ref('management')
-const pageTitle = computed(() => ({ create: 'Webhook Create', management: 'Webhook Managment', test: 'Webhook Tester', users: 'User Management' })[activePage.value])
-const pageDescription = computed(() => ({ create: 'สร้าง token ตั้งค่าปลายทาง และกำหนด body ที่ส่งต่อ', management: 'จัดการรายการ Webhook สร้าง แก้ไข ลบ และเปิดทดสอบ', test: 'กำหนด method, query parameters และ body เพื่อทดสอบ webhook', users: 'จัดการบัญชีผู้ใช้และสิทธิ์การใช้งาน' })[activePage.value])
+const pageTitle = computed(() => ({ create: 'Webhook Create', management: 'Webhook Managment', test: 'Webhook Tester', sessions: 'Session Management', users: 'User Management' })[activePage.value])
+const pageDescription = computed(() => ({ create: 'สร้าง token ตั้งค่าปลายทาง และกำหนด body ที่ส่งต่อ', management: 'จัดการรายการ Webhook สร้าง แก้ไข ลบ และเปิดทดสอบ', test: 'กำหนด method, query parameters และ body เพื่อทดสอบ webhook', sessions: 'จัดการแม่แบบ metadata และ session UUID ของ Webhook', users: 'จัดการบัญชีผู้ใช้และสิทธิ์การใช้งาน' })[activePage.value])
 function enforcePage() {
   if (!sessionUser.value) return
   if ((activePage.value === 'create' && !canWrite.value) || (activePage.value === 'test' && !canTest.value) || (activePage.value === 'users' && !canUsers.value)) { activePage.value = 'management'; window.location.hash = '/webhooks' }
 }
 function syncPage() {
   const [path, query] = window.location.hash.slice(1).split('?')
-  activePage.value = path === '/test' ? 'test' : path === '/users' ? 'users' : ['/create', '/settings'].includes(path) ? 'create' : 'management'
+  activePage.value = path === '/sessions' ? 'sessions' : path === '/test' ? 'test' : path === '/users' ? 'users' : ['/create', '/settings'].includes(path) ? 'create' : 'management'
   if (path === '/test' && query) {
     const params = new URLSearchParams(query)
     token.value = params.get('token') || ''
@@ -104,6 +105,7 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
       <a class="nav-item" :class="{ active: activePage === 'management' }" href="#/webhooks" :aria-current="activePage === 'management' ? 'page' : undefined"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>Webhook Managment</a>
       <a v-if="canTest" class="nav-item" :class="{ active: activePage === 'test' }" href="#/test" :aria-current="activePage === 'test' ? 'page' : undefined"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6m-5 0v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8"/></svg>Webhook Tester</a>
       <a v-if="canUsers" class="nav-item" :class="{ active: activePage === 'users' }" href="#/users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3"/></svg>User Management</a>
+      <a class="nav-item" :class="{ active: activePage === 'sessions' }" href="#/sessions" :aria-current="activePage === 'sessions' ? 'page' : undefined"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h4M7 17h7"/></svg>Session Management</a>
       <div class="sidebar-note"><span class="note-line"></span><p>Connect. Receive. Automate.</p><span>พื้นที่เริ่มต้นสำหรับการเชื่อมต่อระบบ</span></div>
       <div class="sidebar-footer account-footer"><button class="profile-trigger" type="button" @click="showProfile = true"><span class="avatar">{{ sessionUser.name.slice(0,2).toUpperCase() }}</span><span>{{ sessionUser.name }}<small>{{ sessionUser.role }} · Profile</small></span></button><button class="logout-button" type="button" :disabled="loggingOut" @click="logout">{{ loggingOut ? 'กำลังออก…' : 'ออกจากระบบ' }}</button></div>
     </aside>
@@ -123,6 +125,7 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
 
         <WebhookSetup ref="setupForm" :user-role="sessionUser.role" :view="activePage" :api-base="apiBase" :prefix-domain="prefixDomain" :active="activePage === 'create'" :refresh-signal="refreshSignal" @test-key="testKey" @edit-key="openCreate" @create-key="openCreate" />
         <WebhookTester v-if="canTest" v-show="activePage === 'test'" :api-base="apiBase" :initial-token="token" :initial-method="testMethod" :selected-name="selectedName" @received="refreshSignal++" />
+        <SessionManagement v-if="activePage === 'sessions'" :api-base="apiBase" :user-role="sessionUser.role" />
         <UserManagement v-if="activePage === 'users' && canUsers" :api-base="apiBase" :current-user="sessionUser" @updated-self="sessionUser = $event" />
         <footer class="page-footer"><span>BMSP SOAR Middleware</span><span>Integration starts here.</span></footer>
       </main>
