@@ -151,6 +151,61 @@ func (r *Repository) DeleteSession(ctx context.Context, id string) error {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM bmsp_middleware_webhook_sessions WHERE id=$1`, id)
 	return deletedSession(res, err)
 }
+
+// Serialize edits with reservation/finalization and retain the lifetime usage
+// counter. A live delivery must finish before its session can be changed.
+func (r *Repository) UpdateSession(ctx context.Context, id string, metadata json.RawMessage, policy *SessionPolicy) (WebhookSession, error) {
+	if metadata != nil && !validMetadata(metadata) {
+		return WebhookSession{}, ErrInvalid
+	}
+	if policy != nil {
+		value, err := normalizeSessionPolicy(*policy, time.Now())
+		if err != nil {
+			return WebhookSession{}, err
+		}
+		policy = &value
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return WebhookSession{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO bmsp_middleware_session_limits(session_id) SELECT id FROM bmsp_middleware_webhook_sessions WHERE id=$1 ON CONFLICT(session_id) DO NOTHING`, id)
+	if err != nil {
+		return WebhookSession{}, err
+	}
+	item, err := scanSession(tx.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE s.id=$1 FOR UPDATE OF p`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return item, ErrSessionNotFound
+	}
+	if err != nil {
+		return item, err
+	}
+	var pending bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM bmsp_middleware_session_reservations WHERE session_id=$1 AND expires_at>clock_timestamp())`, id).Scan(&pending)
+	if err != nil {
+		return item, err
+	}
+	if pending {
+		return item, ErrSessionBusy
+	}
+	if metadata != nil {
+		_, err = tx.ExecContext(ctx, `UPDATE bmsp_middleware_webhook_sessions SET metadatas=$2::jsonb WHERE id=$1`, id, string(metadata))
+		if err != nil {
+			return item, err
+		}
+		item.Metadatas = metadata
+	}
+	if policy != nil {
+		_, err = tx.ExecContext(ctx, `UPDATE bmsp_middleware_session_limits SET expiration_mode=$2,expires_at=$3,max_uses=$4 WHERE session_id=$1`, id, policy.ExpirationMode, policy.ExpiresAt, policy.MaxUses)
+		if err != nil {
+			return item, err
+		}
+		item.SessionPolicy = *policy
+	}
+	item.Status = item.state(time.Now())
+	return item, tx.Commit()
+}
 func deletedSession(res sql.Result, err error) error {
 	if err != nil {
 		return err

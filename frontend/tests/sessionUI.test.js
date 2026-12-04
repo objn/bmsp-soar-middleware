@@ -257,6 +257,58 @@ test('session management searches registered sessions and confirms deletion with
   } finally { app.unmount(); globalThis.fetch = original }
 })
 
+test('session management edits metadata and policy, preserves drafts on errors, and respects write permissions', async () => {
+  const Management = await component('SessionManagement'), ui = harness(), original = globalThis.fetch
+  const role = ref('user'), requests = []
+  let fail = false
+  let record = { session: id, token_key: 'owner', metadatas: { customer: 'Acme' }, created_at: '2026-12-03T00:00:00Z', expiration_mode: 'expires_at', expires_at: '2000-01-01T00:00:00Z', use_count: 2, status: 'expired' }
+  globalThis.fetch = async (url, options) => {
+    requests.push({url, options})
+    if (options.method === 'PATCH') {
+      if (fail) return {ok:false, status:409, json:async()=>({error:'busy'})}
+      record = {...record, ...JSON.parse(options.body)}
+      return {ok:true, status:200, json:async()=>record}
+    }
+    return {ok:true, status:200, json:async()=>url.endsWith('/webhook-endpoints') ? [{token_key:'owner', name:'SOAR'}] : [record]}
+  }
+  const app = ui.renderer.createApp({render:()=>h(Management,{apiBase:'http://test',userRole:role.value})})
+  const button = label => ui.find(ui.root,n=>n.type==='button' && text(n)===label)
+  const field = () => ui.find(ui.root,n=>n.props['aria-label']==='Metadata JSON')
+  const form = () => ui.find(ui.root,n=>n.type==='form')
+  try {
+    app.mount(ui.root); await flush()
+    assert.ok(button('แก้ไข')); assert.equal(button('ลบ'),undefined)
+    button('แก้ไข').props.onClick(); await flush()
+    assert.ok(field().props.value.includes('Acme'))
+    field().props['onUpdate:modelValue']('[]'); await flush()
+    assert.equal(button('บันทึก Session').props.disabled,true)
+    field().props['onUpdate:modelValue']('{"customer":"Updated"}'); await flush()
+    await form().props.onSubmit({preventDefault(){}}); await flush()
+    const metadataPatch = JSON.parse(requests.find(r=>r.options.method==='PATCH').options.body)
+    assert.deepEqual(metadataPatch,{metadatas:{customer:'Updated'}})
+    assert.equal(form(),undefined)
+    button('แก้ไข').props.onClick(); await flush()
+    ui.find(ui.root,n=>n.props['aria-label']==='อายุ Session').props.onChange({target:{value:'max_uses'}}); await flush()
+    ui.find(ui.root,n=>n.props['aria-label']==='จำนวนครั้งที่ใช้ Session').props.onInput({target:{value:'5'}}); await flush()
+    fail=true
+    await form().props.onSubmit({preventDefault(){}}); await flush()
+    assert.ok(text(ui.root).includes('Session กำลังส่งข้อมูลอยู่'))
+    assert.ok(field().props.value.includes('Updated'))
+    fail=false
+    await form().props.onSubmit({preventDefault(){}}); await flush()
+    const updated = JSON.parse(requests.at(-1).options.body)
+    assert.equal(updated.expiration_mode,'max_uses'); assert.equal(updated.max_uses,5)
+    assert.equal(record.use_count,2)
+    button('แก้ไข').props.onClick(); await flush()
+    field().props['onUpdate:modelValue']('{"discard":true}'); await flush()
+    const beforeCancel = requests.length
+    button('ยกเลิก').props.onClick(); await flush()
+    assert.equal(requests.length,beforeCancel)
+    role.value='visitor'; await flush()
+    assert.equal(button('แก้ไข'),undefined)
+  } finally {app.unmount(); globalThis.fetch=original}
+})
+
 test('tester searches template names and requires a token before registering their data', async () => {
   const Tester = await component('WebhookTester'), ui = harness(), original = globalThis.fetch, requests = []
   globalThis.fetch = async (url, options) => {

@@ -46,6 +46,7 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 		api.With(accounts.Require("read")).Get("/webhook-sessions", webhooks.Sessions)
 		api.With(accounts.Require("read")).Get("/webhook-sessions/{id}", webhooks.Sessions)
 		api.With(accounts.Require("test")).Post("/webhook-sessions", webhooks.Sessions)
+		api.With(accounts.Require("write")).Patch("/webhook-sessions/{id}", webhooks.Sessions)
 		api.With(accounts.Require("delete")).Delete("/webhook-sessions/{id}", webhooks.Sessions)
 		api.With(accounts.Require("write")).Post("/webhook-endpoints", webhooks.Create)
 		api.With(accounts.Require("write")).Patch("/webhook-endpoints/{id}", webhooks.Update)

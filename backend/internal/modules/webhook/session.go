@@ -44,6 +44,7 @@ type sessionStore interface {
 	GetSession(context.Context, string, string) (WebhookSession, error)
 	ListSessions(context.Context, string) ([]WebhookSession, error)
 	DeleteSession(context.Context, string) error
+	UpdateSession(context.Context, string, json.RawMessage, *SessionPolicy) (WebhookSession, error)
 	ListSessionTemplates(context.Context) ([]SessionTemplate, error)
 	SaveSessionTemplate(context.Context, string, string, json.RawMessage) (SessionTemplate, error)
 	DeleteSessionTemplate(context.Context, string) error
@@ -206,6 +207,38 @@ func (h *Handler) Sessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(204)
+		return
+	}
+	if r.Method == "PATCH" {
+		var input struct {
+			Metadatas      json.RawMessage `json:"metadatas"`
+			ExpirationMode *string         `json:"expiration_mode"`
+			ExpiresAt      *time.Time      `json:"expires_at"`
+			MaxUses        *int64          `json:"max_uses"`
+		}
+		if !decode(w, r, &input) {
+			return
+		}
+		if id == "" || (input.Metadatas == nil && input.ExpirationMode == nil) || (input.Metadatas != nil && !validMetadata(input.Metadatas)) || (input.ExpirationMode == nil && (input.ExpiresAt != nil || input.MaxUses != nil)) {
+			h.writeError(w, ErrInvalid)
+			return
+		}
+		var policy *SessionPolicy
+		if input.ExpirationMode != nil {
+			value, err := normalizeSessionPolicy(SessionPolicy{ExpirationMode: *input.ExpirationMode, ExpiresAt: input.ExpiresAt, MaxUses: input.MaxUses}, time.Now())
+			if err != nil {
+				h.writeError(w, err)
+				return
+			}
+			policy = &value
+		}
+		item, err := store.UpdateSession(ctx, id, input.Metadatas, policy)
+		if err != nil {
+			h.sessionConfigurationError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(item)
 		return
 	}
 	key := ""

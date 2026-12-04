@@ -122,6 +122,25 @@ func TestSessionPersistenceAndSoftRelations(t *testing.T) {
 	if _, err = fresh.GetSession(ctx, tokenHash("other"), session.Session); err != ErrSessionNotFound {
 		t.Fatal("cross-token session read allowed")
 	}
+	reservation, err := fresh.ReserveSession(ctx, key, second.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = fresh.UpdateSession(ctx, second.Session, json.RawMessage(`{"changed":true}`), nil); !errors.Is(err, ErrSessionBusy) {
+		t.Fatal("editing a reserved session must fail", err)
+	}
+	if err = fresh.FinishSession(ctx, reservation.ReservationID, true); err != nil {
+		t.Fatal(err)
+	}
+	limit := int64(5)
+	updated, err := fresh.UpdateSession(ctx, second.Session, json.RawMessage(`{"changed":true}`), &SessionPolicy{ExpirationMode: "max_uses", MaxUses: &limit})
+	if err != nil || updated.UseCount != 1 || updated.TokenKey != key || updated.Session != second.Session || !updated.CreatedAt.Equal(second.CreatedAt) || updated.Status != "active" {
+		t.Fatal(updated, err)
+	}
+	restored, err := NewRepository(db).GetSession(ctx, key, second.Session)
+	if err != nil || restored.UseCount != 1 || restored.MaxUses == nil || *restored.MaxUses != 5 || rjson(t, string(restored.Metadatas)).(map[string]any)["changed"] != true {
+		t.Fatal(restored, err)
+	}
 	sample := &Sample{Session: session.Session, Metadatas: metadata}
 	if err = fresh.SaveSampleWithSession(ctx, endpoint.ID, "POST", "application/json", []byte(`{"event":"first"}`), endpoint.Token, sample); err != nil {
 		t.Fatal(err)

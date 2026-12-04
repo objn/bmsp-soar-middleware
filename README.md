@@ -170,6 +170,8 @@ docker compose logs --tail=100 api frontend
 
 Developer สร้างผู้ใช้ใหม่ได้เฉพาะ Role User และแก้ไข/ลบ/reset Password ของ Admin ไม่ได้ ระบบไม่อนุญาตให้ลบบัญชีตัวเองหรือลบ/ลดสิทธิ์ Admin คนสุดท้าย
 
+หน้า **Session Management** มีปุ่ม **แก้ไข** สำหรับ Admin, Developer และ User เพื่อแก้ metadata JSON และอายุ Session (ไม่หมดอายุ, ใช้ครั้งเดียว, หมดตามเวลา หรือจำกัดจำนวนครั้ง) โดยคง UUID, Webhook และจำนวนครั้งที่ใช้ไปแล้วไว้ จำนวนครั้งที่กำหนดคือยอดรวมตลอดอายุ Session หากกำลังส่งข้อมูลอยู่ ให้รอส่งเสร็จแล้วบันทึกอีกครั้ง ส่วน Visitor ดูข้อมูลได้อย่างเดียว API ใช้ `PATCH /api/v1/webhook-sessions/{id}` และส่งเฉพาะ `metadatas` หรือส่ง `expiration_mode` พร้อมค่าที่จำเป็นเพื่อเปลี่ยนอายุ Session
+
 ### 3. สร้าง Webhook
 
 1. เข้า **Webhook Create** หรือกด **สร้าง Webhook** จากหน้า Webhook Managment

@@ -68,6 +68,8 @@
 .attach-metadata > .input-help:last-child { margin-bottom:0; }
 
 /* Ordered visual rule editor */
+.session-edit-panel { margin-top:24px; padding:20px; border:1px solid var(--border); border-radius:8px; }
+.session-edit-panel > code { overflow-wrap:anywhere; }
 .rule-workspace { display:grid; grid-template-columns:minmax(220px, 30%) minmax(0, 1fr); align-items:stretch; }
 .rule-workspace .variable-panel { min-width:0; max-height:780px; overflow:auto; }
 .rule-block-list { padding:16px; min-width:0; display:grid; gap:16px; align-content:start; }

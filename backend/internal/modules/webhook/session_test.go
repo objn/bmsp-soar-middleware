@@ -10,9 +10,76 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 const sessionUUID = "550e8400-e29b-41d4-a716-446655440000"
+
+func TestSessionUpdatePreservesIdentityAndUsage(t *testing.T) {
+	store := newMemorySessions(strings.Repeat("a", 32))
+	created := time.Now().Add(-time.Hour).UTC()
+	past := created.Add(-time.Hour)
+	store.sessions[sessionUUID] = WebhookSession{Session: sessionUUID, TokenKey: "owner", CreatedAt: created, UseCount: 2, Metadatas: json.RawMessage(`{"old":true}`), SessionPolicy: SessionPolicy{ExpirationMode: "expires_at", ExpiresAt: &past}}
+	handler := NewHandler(NewService(store))
+	router := chi.NewRouter()
+	router.Patch("/sessions/{id}", handler.Sessions)
+	patch := func(id, body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("PATCH", "/sessions/"+id, strings.NewReader(body)))
+		return w
+	}
+	for _, body := range []string{`{}`, `{"metadatas":[]}`, `{"metadatas":null}`, `{"token":"other","metadatas":{}}`, `{"use_count":0,"metadatas":{}}`, `{"max_uses":5}`, `{"expiration_mode":"max_uses","max_uses":0}`, `{"expiration_mode":"expires_at","expires_at":"2000-01-01T00:00:00Z"}`} {
+		if w := patch(sessionUUID, body); w.Code != 400 {
+			t.Fatalf("invalid update %s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	if w := patch("550e8400-e29b-41d4-a716-446655440001", `{"metadatas":{}}`); w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+	if w := patch("invalid", `{"metadatas":{}}`); w.Code != 400 {
+		t.Fatal(w.Code)
+	}
+	// An unchanged expired policy can be retained while editing metadata.
+	w := patch(sessionUUID, `{"metadatas":{"new":[1,2]}}`)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	var item WebhookSession
+	if err := json.Unmarshal(w.Body.Bytes(), &item); err != nil {
+		t.Fatal(err)
+	}
+	if item.Session != sessionUUID || item.TokenKey != "owner" || !item.CreatedAt.Equal(created) || item.UseCount != 2 || item.Status != "expired" || !item.ExpiresAt.Equal(past) {
+		t.Fatal(item)
+	}
+	w = patch(sessionUUID, `{"expiration_mode":"max_uses","max_uses":5}`)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	item = WebhookSession{}
+	if err := json.Unmarshal(w.Body.Bytes(), &item); err != nil {
+		t.Fatal(err)
+	}
+	if item.UseCount != 2 || item.ExpiresAt != nil || *item.MaxUses != 5 || item.Status != "active" || string(item.Metadatas) != `{"new":[1,2]}` {
+		t.Fatal(item)
+	}
+	reserved, err := store.ReserveSession(context.Background(), "owner", sessionUUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w = patch(sessionUUID, `{"metadatas":{"unsafe":true}}`); w.Code != 409 {
+		t.Fatal(w.Code)
+	}
+	if err = store.FinishSession(context.Background(), reserved.ReservationID, true); err != nil {
+		t.Fatal(err)
+	}
+	if w = patch(sessionUUID, `{"expiration_mode":"single_use"}`); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	if store.sessions[sessionUUID].Status != "exhausted" || store.sessions[sessionUUID].UseCount != 3 {
+		t.Fatal(store.sessions[sessionUUID])
+	}
+}
 
 type memorySessionStore struct {
 	mu           sync.Mutex
@@ -95,6 +162,28 @@ func (s *memorySessionStore) DeleteSession(_ context.Context, id string) error {
 	}
 	delete(s.sessions, id)
 	return nil
+}
+func (s *memorySessionStore) UpdateSession(_ context.Context, id string, metadata json.RawMessage, policy *SessionPolicy) (WebhookSession, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	item, ok := s.sessions[id]
+	if !ok {
+		return item, ErrSessionNotFound
+	}
+	for _, owner := range s.reservations {
+		if owner == id {
+			return item, ErrSessionBusy
+		}
+	}
+	if metadata != nil {
+		item.Metadatas = metadata
+	}
+	if policy != nil {
+		item.SessionPolicy = *policy
+	}
+	item.Status = item.state(time.Now())
+	s.sessions[id] = item
+	return item, nil
 }
 func (s *memorySessionStore) ListSessionTemplates(context.Context) ([]SessionTemplate, error) {
 	items := []SessionTemplate{}

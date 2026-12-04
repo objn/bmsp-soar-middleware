@@ -2052,6 +2052,104 @@
             }
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "Webhook sessions"
+        ],
+        "summary": "Edit registered session metadata and lifetime policy (write)",
+        "description": "Preserves session UUID, token ownership, registration time and cumulative use_count. Omitted metadata or policy stays unchanged. Include expiration_mode to replace the whole policy; expires_at must be in the future. Returns 409 during a live delivery reservation. Expired or exhausted sessions may be edited.",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid UUID, name, token or metadata object (max 64 KiB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required or expired (routing token failures return 400)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or CSRF/origin check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Session/template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Session has an active delivery reservation; retry after delivery finishes"
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/session-templates": {
@@ -3576,6 +3674,40 @@
           }
         },
         "description": "Before/after values and per-item condition traces are bounded and may be truncated. Debug is side-effect free."
+      },
+      "SessionUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "description": "Provide metadatas, expiration_mode, or both. UUID, token, created_at, and use_count cannot be changed. Policy-specific fields require expiration_mode.",
+        "properties": {
+          "metadatas": {
+            "$ref": "#/components/schemas/SessionMetadata"
+          },
+          "expiration_mode": {
+            "type": "string",
+            "enum": [
+              "unlimited",
+              "single_use",
+              "expires_at",
+              "max_uses"
+            ],
+            "default": "unlimited",
+            "description": "unlimited: no expiry; single_use: one successful forward; expires_at: requires a future expires_at; max_uses: requires max_uses. Modes are mutually exclusive."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Future RFC3339 timestamp; required only for expiration_mode=expires_at."
+          },
+          "max_uses": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "Successful forward limit for max_uses mode; single_use derives 1 automatically."
+          }
+        }
       }
     },
     "responses": {

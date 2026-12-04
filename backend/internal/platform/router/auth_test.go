@@ -203,6 +203,7 @@ func TestAuthenticationAndRBAC(t *testing.T) {
 				t.Fatal(err)
 			}
 			status(t, request("GET", "/api/v1/webhook-sessions/"+sessionID, "", c), 200)
+			status(t, request("PATCH", "/api/v1/webhook-sessions/"+sessionID, `{"metadatas":{"edited":true},"expiration_mode":"max_uses","max_uses":5}`, c), write)
 			status(t, request("PATCH", "/api/v1/session-templates/"+templateID, templateInput, c), write)
 			status(t, request("DELETE", "/api/v1/webhook-sessions/"+sessionID, "", c), remove)
 			status(t, request("DELETE", "/api/v1/session-templates/"+templateID, "", c), remove)
