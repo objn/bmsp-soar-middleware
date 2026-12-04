@@ -1,70 +1,55 @@
 <script setup>
-import { ref, onMounted, computed, defineAsyncComponent } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { apiJSON, can } from '../lib/api.js'
-import { parseMetadata, metadataDiagnostics } from '../lib/session.js'
-const JsonTemplateEditor = defineAsyncComponent(() => import('./JsonTemplateEditor.vue'))
+import { policyLabels, sessionStatusLabel } from '../lib/sessionPolicy.js'
+import { sessionEntries, filterSessions } from '../lib/sessionSearch.js'
 const props = defineProps({ apiBase: String, userRole: String })
-const templates = ref([]), sessions = ref([]), endpoints = ref([])
-const name = ref(''), metadata = ref('{}'), editId = ref('')
-const busy = ref(false), error = ref(''), notice = ref(''), deleteKey = ref(''), selected = ref(null)
-const metadataInvalid = computed(() => metadataDiagnostics(metadata.value).length > 0)
-let loadGeneration = 0
-const canWrite = computed(() => can(props.userRole, 'write'))
+const sessions = ref([]), endpoints = ref([]), tokenQuery = ref(''), uuidQuery = ref('')
+const selected = ref(null), deleteID = ref(''), busy = ref(false), error = ref(''), notice = ref('')
 const canDelete = computed(() => can(props.userRole, 'delete'))
+const rows = computed(() => filterSessions(sessionEntries(sessions.value, endpoints.value), tokenQuery.value, uuidQuery.value))
 async function load() {
-  const generation = ++loadGeneration
-  error.value = ''
-  try {
-    const data = await Promise.all([apiJSON(props.apiBase, '/session-templates'), apiJSON(props.apiBase, '/webhook-sessions'), apiJSON(props.apiBase, '/webhook-endpoints')])
-    if (generation === loadGeneration) [templates.value, sessions.value, endpoints.value] = data
-  } catch (cause) { if (generation === loadGeneration) error.value = cause.message }
-}
-function reset() { editId.value = ''; name.value = ''; metadata.value = '{}'; deleteKey.value = '' }
-function edit(item) {
-  editId.value = item.id; name.value = item.name; metadata.value = JSON.stringify(item.metadatas, null, 2)
-}
-function endpointName(key) { return endpoints.value.find(e => e.token_key === key)?.name || 'Token เดิม / ยังไม่บันทึก / ถูกลบแล้ว' }
-async function refresh() { await load() }
-async function save() {
-  if (busy.value || metadataInvalid.value) return
-  busy.value = true; error.value = ''; notice.value = ''
-  try {
-    await apiJSON(props.apiBase, '/session-templates'+(editId.value ? '/'+editId.value : ''), { method: editId.value ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.value, metadatas: parseMetadata(metadata.value) }) })
-    reset(); notice.value = 'บันทึกแม่แบบแล้ว'; await refresh()
-  } catch (cause) { error.value = cause.message } finally { busy.value = false }
-}
-async function remove(kind, id) {
-  const key = kind+'/'+id
-  if (deleteKey.value !== key) { deleteKey.value = key; return }
   busy.value = true; error.value = ''
-  try { await apiJSON(props.apiBase, '/'+key, { method:'DELETE' }); deleteKey.value = ''; selected.value = null; if (editId.value === id) reset(); await refresh() }
+  try { const data = await Promise.all([apiJSON(props.apiBase, '/webhook-sessions'), apiJSON(props.apiBase, '/webhook-endpoints')]); [sessions.value, endpoints.value] = data }
   catch (cause) { error.value = cause.message } finally { busy.value = false }
 }
+async function remove(item) {
+  if (!canDelete.value || busy.value) return
+  if (deleteID.value !== item.session) { deleteID.value = item.session; return }
+  busy.value = true; error.value = ''
+  try {
+    await apiJSON(props.apiBase, '/webhook-sessions/'+item.session, { method: 'DELETE' })
+    if (selected.value?.session === item.session) selected.value = null
+    deleteID.value = ''; notice.value = 'ลบ session แล้ว'; await load()
+  } catch (cause) { error.value = cause.message } finally { busy.value = false }
+}
 async function copy(value) { try { await navigator.clipboard.writeText(value); notice.value = 'คัดลอก UUID แล้ว' } catch { notice.value = 'เลือก UUID เพื่อคัดลอกได้' } }
-onMounted(refresh)
+onMounted(load)
 </script>
-
 <template>
   <section class="panel session-management">
-    <div class="panel-title"><h2>Session Management</h2><button class="button secondary" :disabled="busy" @click="refresh">รีเฟรช</button></div>
+    <div class="panel-title"><h2>Session Management</h2><button class="button secondary" :disabled="busy" @click="load">รีเฟรช</button></div>
     <div class="configuration-body">
       <p v-if="error" class="config-error" role="alert">{{ error }}</p><p v-if="notice" class="config-notice" role="status">{{ notice }}</p>
-      <h3>แม่แบบ metadata</h3><p class="input-help">สร้างแม่แบบกลาง แล้วเลือกว่าจะใช้แม่แบบใดจากหน้าตั้งค่า Webhook ข้อมูลจริงไม่จำเป็นต้องตรงแม่แบบ</p>
-      <form v-if="canWrite" class="session-template-form" @submit.prevent="save">
-        <label class="input-label">ชื่อแม่แบบ<input v-model="name" required maxlength="120" :disabled="busy" /></label>
-        <JsonTemplateEditor v-model="metadata" metadata-only :disabled="busy" />
-        <div class="configuration-actions"><button class="button primary" :disabled="busy || metadataInvalid">{{ editId ? 'บันทึกการแก้ไข' : 'สร้างแม่แบบ' }}</button><button v-if="editId" class="button secondary" type="button" @click="reset">ยกเลิก</button></div>
-      </form>
-      <div class="webhook-table-scroll"><table class="webhook-table"><thead><tr><th>ชื่อแม่แบบ</th><th>Metadata</th><th>จัดการ</th></tr></thead><tbody>
-        <tr v-if="!templates.length"><td colspan="3">ยังไม่มีแม่แบบ</td></tr>
-        <tr v-for="item in templates" :key="item.id"><td>{{ item.name }}</td><td><button class="button secondary" @click="selected = item">ดู JSON</button></td><td><div class="table-actions"><button v-if="canWrite" class="button secondary" :disabled="busy" @click="edit(item)">แก้ไข</button><button v-if="canDelete" class="button secondary" :disabled="busy" @click="remove('session-templates',item.id)">{{ deleteKey === 'session-templates/'+item.id ? 'ยืนยันลบ' : 'ลบ' }}</button></div></td></tr>
-      </tbody></table></div>
-      <h3>Session จริง</h3><p class="input-help">UUID ลงทะเบียนจาก API ไม่มีวันหมดอายุอัตโนมัติ การลบทำให้ UUID นี้ใช้รับ webhook ใหม่ไม่ได้</p>
-      <div class="webhook-table-scroll"><table class="webhook-table"><thead><tr><th>Session UUID / Webhook</th><th>สร้างเมื่อ</th><th>จัดการ</th></tr></thead><tbody>
-        <tr v-if="!sessions.length"><td colspan="3">ยังไม่มี session</td></tr>
-        <tr v-for="item in sessions" :key="item.session"><td><code>{{ item.session }}</code><p class="input-help">{{ endpointName(item.token_key) }}</p></td><td>{{ new Date(item.created_at).toLocaleString() }}</td><td><div class="table-actions"><button class="button secondary" @click="selected = item">ดู metadata</button><button class="button secondary" @click="copy(item.session)">คัดลอก UUID</button><button v-if="canDelete" class="button secondary" :disabled="busy" @click="remove('webhook-sessions',item.session)">{{ deleteKey === 'webhook-sessions/'+item.session ? 'ยืนยันลบ' : 'ลบ' }}</button></div></td></tr>
-      </tbody></table></div>
+      <p class="input-help">Session ที่ Register เข้ามาจะผูกกับ Webhook token เสมอ สร้างจาก API หรือ Webhook Tester และใช้ UUID ข้าม token ไม่ได้</p>
+      <div class="configuration-form">
+        <label class="input-label">ค้นหา Token / Webhook<input v-model="tokenQuery" type="search" placeholder="Token หรือชื่อ Webhook" /></label>
+        <label class="input-label">ค้นหา Session UUID<input v-model="uuidQuery" type="search" placeholder="UUID ทั้งหมดหรือบางส่วน" /></label>
+      </div>
+      <p class="input-help" role="status">{{ rows.length }} / {{ sessions.length }} sessions</p>
+      <div class="webhook-table-scroll"><table class="webhook-table">
+        <thead><tr><th>Session UUID</th><th>Webhook / Token</th><th>อายุ / การใช้งาน</th><th>Register เมื่อ</th><th>จัดการ</th></tr></thead>
+        <tbody>
+          <tr v-if="!rows.length"><td colspan="5">{{ sessions.length ? 'ไม่พบ Session ที่ค้นหา' : 'ยังไม่มี Session ที่ Register' }}</td></tr>
+          <tr v-for="item in rows" :key="item.session">
+            <td><code>{{ item.session }}</code></td><td>{{ item.webhookName }}<code v-if="item.token" class="table-token">{{ item.token }}</code></td>
+            <td><strong>{{ sessionStatusLabel(item) }}</strong><p class="input-help">{{ policyLabels[item.expiration_mode || 'unlimited'] }}<br />ใช้แล้ว {{ item.use_count || 0 }}{{ item.max_uses != null ? ' / '+item.max_uses : '' }} ครั้ง<span v-if="item.expires_at"><br />หมดอายุ {{ new Date(item.expires_at).toLocaleString() }}</span></p></td>
+            <td>{{ new Date(item.created_at).toLocaleString() }}</td>
+            <td><div class="table-actions"><button class="button secondary" @click="selected = item">ดู metadata</button><button class="button secondary" @click="copy(item.session)">คัดลอก UUID</button><button v-if="canDelete" class="button secondary" :disabled="busy" @click="remove(item)">{{ deleteID === item.session ? 'ยืนยันลบ' : 'ลบ' }}</button></div></td>
+          </tr>
+        </tbody>
+      </table></div>
     </div>
   </section>
-  <Teleport v-if="selected" to="body"><div class="modal-overlay" @click.self="selected = null" @keydown.esc="selected = null"><section class="account-modal" role="dialog" aria-modal="true" aria-label="Session metadata" tabindex="-1"><div class="modal-heading"><h2>{{ selected.name || selected.session }}</h2><button class="button secondary" aria-label="ปิด" @click="selected = null">×</button></div><pre class="details-json">{{ JSON.stringify(selected.metadatas,null,2) }}</pre></section></div></Teleport>
+  <Teleport v-if="selected" to="body"><div class="modal-overlay" @click.self="selected = null" @keydown.esc="selected = null"><section class="account-modal webhook-details" role="dialog" aria-modal="true" aria-label="Session metadata" tabindex="-1"><div class="modal-heading"><h2>{{ selected.session }}</h2><button class="button secondary" aria-label="ปิด" @click="selected = null">×</button></div><div class="details-body"><p>{{ selected.webhookName }}</p><code v-if="selected.token">Token: {{ selected.token }}</code><pre class="details-json">{{ JSON.stringify(selected.metadatas,null,2) }}</pre></div></section></div></Teleport>
 </template>

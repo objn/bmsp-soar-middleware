@@ -1,4 +1,5 @@
 import { apiJSON } from './api.js'
+import { buildSessionPolicy } from './sessionPolicy.js'
 import { parse, printParseErrorCode } from 'jsonc-parser'
 
 export function metadataDiagnostics(source) {
@@ -15,7 +16,8 @@ export function parseMetadata(source) {
   if (new TextEncoder().encode(source).byteLength > 65536) throw new Error('metadata ต้องไม่เกิน 64 KiB')
   return value
 }
-export async function registerSession(apiBase, token, metadatas) {
-  return apiJSON(apiBase, '/webhook-sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, metadatas }) })
+export async function registerSession(apiBase, token, metadatas, policy = {}) {
+  if (!token?.trim()) throw new Error('ต้องระบุ Webhook token ก่อน Register session')
+  return apiJSON(apiBase, '/webhook-sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token.trim(), metadatas, ...(Object.keys(policy).length ? buildSessionPolicy(policy) : {}) }) })
 }
 export const isUUID = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)

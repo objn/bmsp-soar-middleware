@@ -16,10 +16,14 @@ var ErrSessionNotFound = errors.New("session not found for this token")
 
 // TokenKey digests the stored token identity (stable across legacy token recall), never a database FK.
 type WebhookSession struct {
-	Session   string          `json:"session"`
-	TokenKey  string          `json:"token_key"`
-	Metadatas json.RawMessage `json:"metadatas"`
-	CreatedAt time.Time       `json:"created_at"`
+	SessionPolicy
+	UseCount      int64           `json:"use_count"`
+	ReservationID string          `json:"-"`
+	Status        string          `json:"status"`
+	Session       string          `json:"session"`
+	TokenKey      string          `json:"token_key"`
+	Metadatas     json.RawMessage `json:"metadatas"`
+	CreatedAt     time.Time       `json:"created_at"`
 }
 type SessionTemplate struct {
 	ID        string          `json:"id"`
@@ -28,12 +32,15 @@ type SessionTemplate struct {
 	CreatedAt time.Time       `json:"created_at"`
 }
 type sessionInput struct {
+	SessionPolicy
 	Token     string          `json:"token"`
 	Name      string          `json:"name"`
 	Metadatas json.RawMessage `json:"metadatas"`
 }
 type sessionStore interface {
-	CreateSession(context.Context, string, json.RawMessage) (WebhookSession, error)
+	CreateSession(context.Context, string, json.RawMessage, ...SessionPolicy) (WebhookSession, error)
+	ReserveSession(context.Context, string, string) (WebhookSession, error)
+	FinishSession(context.Context, string, bool) error
 	GetSession(context.Context, string, string) (WebhookSession, error)
 	ListSessions(context.Context, string) ([]WebhookSession, error)
 	DeleteSession(context.Context, string) error
@@ -81,9 +88,20 @@ func (s *Service) resolveSession(ctx context.Context, token, id string) (*Webhoo
 		return nil, errors.New("session store unavailable")
 	}
 	item, err := store.GetSession(ctx, key, id)
+	if err == nil && item.state(time.Now()) != "active" {
+		return nil, ErrSessionInactive
+	}
 	return &item, err
 }
 func (h *Handler) sessionError(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrSessionBusy) {
+		responseSessionError(w, 409, err.Error())
+		return
+	}
+	if errors.Is(err, ErrSessionInactive) {
+		responseSessionError(w, 410, err.Error())
+		return
+	}
 	if errors.Is(err, ErrSessionNotFound) {
 		responseSessionError(w, 404, err.Error())
 		return
@@ -124,6 +142,10 @@ func (h *Handler) registerSession(w http.ResponseWriter, r *http.Request, draft 
 		}
 		input.Token = values[0]
 	}
+	if strings.TrimSpace(input.Token) == "" {
+		responseSessionError(w, 400, "webhook token is required to register a session")
+		return
+	}
 	if !validMetadata(input.Metadatas) {
 		responseSessionError(w, 400, "metadatas must be a JSON object of at most 64 KiB")
 		return
@@ -144,7 +166,12 @@ func (h *Handler) registerSession(w http.ResponseWriter, r *http.Request, draft 
 		responseSessionError(w, 503, "session store unavailable")
 		return
 	}
-	item, err := store.CreateSession(ctx, key, input.Metadatas)
+	policy, err := normalizeSessionPolicy(input.SessionPolicy, time.Now())
+	if err != nil {
+		responseSessionError(w, 400, "invalid expiration_mode, future expires_at, or max_uses (1-1000000000)")
+		return
+	}
+	item, err := store.CreateSession(ctx, key, input.Metadatas, policy)
 	if err != nil {
 		h.sessionError(w, err)
 		return
@@ -194,6 +221,9 @@ func (h *Handler) Sessions(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id != "" {
 		data, err = store.GetSession(ctx, key, id)
+		if err == nil && key != "" && data.(WebhookSession).state(time.Now()) != "active" {
+			err = ErrSessionInactive
+		}
 	} else {
 		data, err = store.ListSessions(ctx, key)
 	}

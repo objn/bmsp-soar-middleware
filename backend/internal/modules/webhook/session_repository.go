@@ -5,33 +5,142 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 )
 
 var _ sessionStore = (*Repository)(nil)
 
-func (r *Repository) CreateSession(ctx context.Context, key string, metadata json.RawMessage) (WebhookSession, error) {
+const sessionColumns = "s.id,s.token_key,s.metadatas,s.created_at,COALESCE(p.expiration_mode,'unlimited'),p.expires_at,p.max_uses,COALESCE(p.use_count,0)"
+
+func scanSession(row rowScanner) (WebhookSession, error) {
 	var item WebhookSession
-	err := r.db.QueryRowContext(ctx, `INSERT INTO bmsp_middleware_webhook_sessions(token_key,metadatas) VALUES($1,$2::jsonb) RETURNING id,token_key,metadatas,created_at`, key, string(metadata)).Scan(&item.Session, &item.TokenKey, &item.Metadatas, &item.CreatedAt)
+	err := row.Scan(&item.Session, &item.TokenKey, &item.Metadatas, &item.CreatedAt, &item.ExpirationMode, &item.ExpiresAt, &item.MaxUses, &item.UseCount)
+	if err == nil {
+		item.Status = item.state(time.Now())
+	}
 	return item, err
 }
-func (r *Repository) GetSession(ctx context.Context, key, id string) (WebhookSession, error) {
+func (r *Repository) CreateSession(ctx context.Context, key string, metadata json.RawMessage, policies ...SessionPolicy) (WebhookSession, error) {
+	policy := SessionPolicy{}
+	if len(policies) > 0 {
+		policy = policies[0]
+	}
+	policy, err := normalizeSessionPolicy(policy, time.Now())
+	if err != nil {
+		return WebhookSession{}, err
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return WebhookSession{}, err
+	}
+	defer tx.Rollback()
 	var item WebhookSession
-	err := r.db.QueryRowContext(ctx, `SELECT id,token_key,metadatas,created_at FROM bmsp_middleware_webhook_sessions WHERE id=$1 AND ($2='' OR token_key=$2)`, id, key).Scan(&item.Session, &item.TokenKey, &item.Metadatas, &item.CreatedAt)
+	err = tx.QueryRowContext(ctx, `INSERT INTO bmsp_middleware_webhook_sessions(token_key,metadatas) VALUES($1,$2::jsonb) RETURNING id,token_key,metadatas,created_at`, key, string(metadata)).Scan(&item.Session, &item.TokenKey, &item.Metadatas, &item.CreatedAt)
+	if err != nil {
+		return item, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO bmsp_middleware_session_limits(session_id,expiration_mode,expires_at,max_uses) VALUES($1,$2,$3,$4)`, item.Session, policy.ExpirationMode, policy.ExpiresAt, policy.MaxUses)
+	if err != nil {
+		return item, err
+	}
+	item.SessionPolicy = policy
+	item.Status = "active"
+	return item, tx.Commit()
+}
+func (r *Repository) ReserveSession(ctx context.Context, key, id string) (WebhookSession, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return WebhookSession{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO bmsp_middleware_session_limits(session_id) SELECT id FROM bmsp_middleware_webhook_sessions WHERE id=$1 AND token_key=$2 ON CONFLICT(session_id) DO NOTHING`, id, key)
+	if err != nil {
+		return WebhookSession{}, err
+	}
+	item, err := scanSession(tx.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE s.id=$1 AND s.token_key=$2 FOR UPDATE OF p`, id, key))
+	if errors.Is(err, sql.ErrNoRows) {
+		return item, ErrSessionNotFound
+	}
+	if err != nil {
+		return item, err
+	}
+	if item.state(time.Now()) != "active" {
+		return item, ErrSessionInactive
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM bmsp_middleware_session_reservations WHERE session_id=$1 AND expires_at<=clock_timestamp()`, id)
+	if err != nil {
+		return item, err
+	}
+	var pending int64
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM bmsp_middleware_session_reservations WHERE session_id=$1 AND expires_at>clock_timestamp()`, id).Scan(&pending); err != nil {
+		return item, err
+	}
+	if item.MaxUses != nil && item.UseCount+pending >= *item.MaxUses {
+		return item, ErrSessionBusy
+	}
+	err = tx.QueryRowContext(ctx, `INSERT INTO bmsp_middleware_session_reservations(session_id,expires_at) VALUES($1,clock_timestamp()+INTERVAL '1 minute') RETURNING id`, id).Scan(&item.ReservationID)
+	if err != nil {
+		return item, err
+	}
+	return item, tx.Commit()
+}
+
+// Finalization is idempotent: deleting the reservation and increasing use_count
+// share a transaction. Both reservation and finalization lock the policy first.
+func (r *Repository) FinishSession(ctx context.Context, reservationID string, success bool) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var sessionID string
+	err = tx.QueryRowContext(ctx, `SELECT session_id FROM bmsp_middleware_session_reservations WHERE id=$1`, reservationID).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var lockedID string
+	err = tx.QueryRowContext(ctx, `SELECT session_id FROM bmsp_middleware_session_limits WHERE session_id=$1 FOR UPDATE`, sessionID).Scan(&lockedID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM bmsp_middleware_session_reservations WHERE id=$1`, reservationID)
+	if err != nil {
+		return err
+	}
+	removed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if removed == 1 && success {
+		if _, err = tx.ExecContext(ctx, `UPDATE bmsp_middleware_session_limits SET use_count=use_count+1 WHERE session_id=$1`, sessionID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+func (r *Repository) GetSession(ctx context.Context, key, id string) (WebhookSession, error) {
+	item, err := scanSession(r.db.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s LEFT JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE s.id=$1 AND ($2='' OR s.token_key=$2)`, id, key))
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrSessionNotFound
 	}
 	return item, err
 }
 func (r *Repository) ListSessions(ctx context.Context, key string) ([]WebhookSession, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id,token_key,metadatas,created_at FROM bmsp_middleware_webhook_sessions WHERE ($1='' OR token_key=$1) ORDER BY created_at DESC,id DESC`, key)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s LEFT JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE ($1='' OR s.token_key=$1) ORDER BY s.created_at DESC,s.id DESC`, key)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []WebhookSession{}
 	for rows.Next() {
-		var item WebhookSession
-		if err := rows.Scan(&item.Session, &item.TokenKey, &item.Metadatas, &item.CreatedAt); err != nil {
+		item, err := scanSession(rows)
+		if err != nil {
 			return nil, err
 		}
 		items = append(items, item)

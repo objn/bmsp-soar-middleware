@@ -3,9 +3,28 @@ import assert from 'node:assert/strict'
 import { buildWebhookRequest } from '../src/lib/webhookRequest.js'
 import { listFields } from '../src/lib/bodyMapping.js'
 import { parseMetadata, registerSession, metadataDiagnostics } from '../src/lib/session.js'
+import { sessionEntries, filterSessions } from '../src/lib/sessionSearch.js'
 
 const id = '550e8400-e29b-41d4-a716-446655440000'
 const input = { apiBase: 'http://test', method: 'GET', token: 'test', queryMode: 'rows', queryRows: [{ enabled: true, name: 'event', value: 'test' }] }
+test('sessions resolve their owning token and can be searched by token and UUID', () => {
+  const records = sessionEntries([{ session: id, token_key: 'owner' }, { session: 'orphan', token_key: 'deleted' }], [{ name: 'SOAR', token: 'abc123', token_key: 'owner' }])
+  assert.equal(records[0].token, 'abc123')
+  assert.equal(records[0].disabled, false)
+  assert.equal(records[1].disabled, true)
+  assert.equal(filterSessions(records, 'ABC', '446655')[0].session, id)
+  assert.equal(filterSessions(records, 'soar', '550e')[0].session, id)
+  assert.equal(filterSessions(records, 'other').length, 0)
+})
+test('registerSession refuses a missing token before making an API request', async () => {
+  const original = globalThis.fetch
+  let requested = false
+  globalThis.fetch = async () => { requested = true; throw new Error('must not request') }
+  try {
+    for (const token of ['', '   ', undefined]) await assert.rejects(registerSession('http://test', token, {}), /token/)
+    assert.equal(requested, false)
+  } finally { globalThis.fetch = original }
+})
 test('metadata editor diagnostics validate syntax, object shape and size without allowing JSONC', () => {
   assert.deepEqual(metadataDiagnostics('{"customer":"Acme","ids":[1,2]}'), [])
   for (const source of ['', '{', '{"customer":}', '{"a":1,}', '{/* note */"a":1}', '[]', 'null', '1']) {

@@ -14,6 +14,9 @@ test('management lists webhooks and opens Create with the existing record for ed
   const compiled = compileScript(descriptor, { id: 'sidebar-test', inlineTemplate: true }).content
     .replace(/from ["']vue["']/g, `from ${JSON.stringify(vueUrl)}`)
     .replace("import BodyMapper from './BodyMapper.vue'", 'const BodyMapper = { render: () => null }')
+    .replace("import RuleBuilder from './RuleBuilder.vue'", 'const RuleBuilder = { render: () => null }')
+    .replace("'../lib/ruleBuilder.js'", JSON.stringify(new URL('../src/lib/ruleBuilder.js', import.meta.url).href))
+    .replace("import AttachMetadata from './AttachMetadata.vue'", 'const AttachMetadata = { render: () => null }')
     .replace("'../lib/routeToken.js'", JSON.stringify(new URL('../src/lib/routeToken.js', import.meta.url).href))
     .replaceAll("'../lib/api.js'", JSON.stringify(new URL('../src/lib/api.js', import.meta.url).href))
     .replace("'../lib/jsonTemplate.js'", JSON.stringify(new URL('../src/lib/jsonTemplate.js', import.meta.url).href))

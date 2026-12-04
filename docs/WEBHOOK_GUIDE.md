@@ -130,7 +130,7 @@ UI เรียงสร้าง Token → ตั้งชื่อ → method/
 สร้าง Token แล้วหน้าไม่เลื่อนหรือ focus ช่องถัดไปอัตโนมัติ ปุ่มเปิดหน้ายิงทดสอบเปิดแท็บใหม่พร้อม token/method และหน้าตั้งค่าเดิมรอรับค่าต่อ ปุ่มลบกดครั้งแรกเปลี่ยนเป็นปุ่มแดงยืนยันลบขนาดเดิม กดอีกครั้งจึงลบจริง
 # Webhook Session และ Metadata
 
-แม่แบบ metadata เป็นรายการกลาง เลือกจากหน้าตั้งค่า Webhook ว่า Webhook นี้ใช้แม่แบบใด โดยไม่ต้องเลือก Webhook หรือแม่แบบซ้ำใน Session Management หรือ Tester
+แม่แบบ metadata เป็นรายการกลาง เลือกจากหน้าตั้งค่า Webhook ว่า Webhook นี้ใช้แม่แบบใด Session Management แสดงเฉพาะ Session จริง ส่วน Tester ใช้แม่แบบของ Webhook เป็นค่าเริ่มต้นและค้นหาแม่แบบอื่นเพื่อทดสอบได้
 
 Session สำหรับ webhook แยกจาก session ที่ใช้ Login แต่ละ UUID เก็บ metadata จริงและอ้างอิง token แบบ soft relation (SHA-256 ของตัวอ้างอิง token ที่เก็บไว้ ซึ่งคงที่แม้ระบบจำค่า token รุ่นเก่าเพิ่มเติม) ไม่มี database FK หรือ cascade แม่แบบเป็นเพียงตัวอย่าง ไม่บังคับโครงสร้างของข้อมูลจริง และไม่เติมค่าให้ webhook อัตโนมัติ
 
@@ -142,7 +142,7 @@ Session สำหรับ webhook แยกจาก session ที่ใช้
 {"metadatas":{"customer":"Acme","ticket_id":123,"tags":["production"]}}
 ```
 
-ระบบตอบ `201` พร้อม `session` UUID, `token_key`, `metadatas` และ `created_at` เก็บ UUID ไปใช้ซ้ำได้ ไม่มีวันหมดอายุอัตโนมัติ metadata ต้องเป็น JSON object ไม่เกิน 64 KiB รองรับ nested object และ array
+ระบบตอบ `201` พร้อม `session` UUID, `token_key`, `metadatas` และ `created_at` เก็บ UUID ไปใช้ตามอายุและจำนวนครั้งที่กำหนดได้ หากไม่กำหนดจะไม่มีหมดอายุ metadata ต้องเป็น JSON object ไม่เกิน 64 KiB รองรับ nested object และ array
 
 จากนั้นส่ง `GET /webhook?token=<TOKEN>&session=<UUID>&event=alert` หรือ `POST /webhook?token=<TOKEN>&session=<UUID>` พร้อม Body ปกติ สามารถไม่ใส่ `session` ได้ สำหรับ GET ระบบไม่นำ `token` และ `session` ไปปะปนกับ Body ส่วน POST ไม่เปลี่ยน Body ที่รับมา
 
@@ -164,10 +164,11 @@ Placeholder ทั้งค่าคงชนิดข้อมูลเดิ�
 
 ## ใช้ผ่านหน้าเว็บ
 
-- **Session Management** ใน sidebar มีแม่แบบกลางที่ใช้ร่วมกันได้หลาย Webhook: สร้าง/แก้ไขชื่อและ JSON ตัวอย่าง รวมทั้งดูและลบ session UUID จริง การลบต้องกดยืนยันครั้งที่สอง ลบแม่แบบแล้ว session จริงยังใช้ได้
-- **Webhook Tester** เลือกไม่ใช้ session, ใส่ UUID เดิม หรือลงทะเบียน session ใหม่ โดยโหลด JSON ตัวอย่างจากแม่แบบที่ Webhook เลือกไว้ให้แก้ค่าจริง แล้วใช้ UUID นั้นยิงทดสอบ กดสร้างใหม่เมื่ออยากเปลี่ยน metadata จริง
+- **Metadata Templates** (`#/metadata-templates`) เป็นหน้าสร้าง/ค้นหาตามชื่อ/แก้ไข/ลบแม่แบบกลาง ใช้ร่วมกันได้หลาย Webhook ลบแม่แบบแล้ว session จริงยังใช้ได้
+- **Session Management** (`#/sessions`) เป็นตาราง session ที่ Register แล้ว ค้นหาได้จาก token/ชื่อ Webhook และ UUID ดู metadata คัดลอก UUID หรือลบโดยยืนยันครั้งที่สอง ไม่มีการสร้าง session ลอยจากหน้านี้
+- **Webhook Tester** เลือกไม่ใช้ session, ค้นหา Session ที่ Register แล้วด้วย token/UUID หรือเลือก Metadata Template โดยพิมพ์ค้นหาจากชื่อเพื่อ Register session ใหม่ ข้อมูลเริ่มต้นใช้แม่แบบของ Webhook ได้ เมื่อเลือก Session เดิม Tester จะตั้ง token เจ้าของให้อัตโนมัติและตรวจความสัมพันธ์กับ API อีกครั้งก่อนส่ง แล้วใช้ UUID นั้นยิงทดสอบ กดสร้างใหม่เมื่ออยากเปลี่ยน metadata จริง
 - หาก token ยังไม่บันทึก ให้เปิด **ทดสอบรับค่า** ก่อน ผู้ Login ที่มีสิทธิ์ `test` ลงทะเบียนผ่าน `POST /api/v1/webhook-sessions` ด้วย `{"token":"...","metadatas":{}}` ได้เฉพาะ draft ที่กำลังรอรับค่า Public API ไม่รับ draft
-- หน้าตั้งค่า JSON ขาออกแสดง `body` และ `metadatas` ในตัวแปรขาเข้า คัดลอก reference ได้ เลือกข้อมูลรับจริง/แม่แบบที่ Webhook เลือกไว้/JSON ตัวอย่างสำหรับ Preview โดยแม่แบบไม่เปลี่ยน session จริง
+- หน้าตั้งค่า JSON ขาออกแสดง `body` และ `metadatas` ในตัวแปรขาเข้า คัดลอก reference ได้ ส่วน **Attach metadata** อยู่ใต้ Body ขาออก มีแท็บ **Metadata** สำหรับเลือก template และแท็บ **Session** สำหรับเลือกชื่อ Webhook/token ก่อน แล้วเลือก Session ที่ Register กับ token นั้น ข้อมูลที่เลือกใช้เป็นตัวอย่างในตัวแปรและ Preview เท่านั้น ไม่หักจำนวนครั้งและไม่เปลี่ยน metadata จริงของ Session ส่วน snapshot ที่รับล่าสุดยังดูย้อนหลังได้
 - Sample เก็บ Body พร้อม UUID และ metadata snapshot ใน transaction เดียว คำขอถัดไปที่ไม่มี session จะล้าง context เก่า การลบ session ไม่ลบ snapshot ที่รับไว้แล้ว
 
 ## Management API และสิทธิ์
@@ -186,3 +187,58 @@ Placeholder ทั้งค่าคงชนิดข้อมูลเดิ�
 สร้าง/แก้แม่แบบส่ง `{"name":"Customer context","metadatas":{}}` โดยไม่ส่ง token; เมื่อสร้าง/แก้ Webhook ส่ง `metadata_template_id` เป็น UUID ของแม่แบบ หรือ `""` เพื่อไม่ใช้แม่แบบ การ PATCH ที่ไม่ส่ง field นี้จะคงค่าเดิมไว้ ใช้ Login cookie และ CSRF/origin protection เดิม รายการแม่แบบแสดงทั้งหมด ส่วน session จริงยังมีตัวกรอง token ใน API ได้ การลบ webhook ไม่ลบแม่แบบหรือ session ตามไปด้วย Backend เพิ่มตารางที่ขาดผ่าน initialization เดิมเมื่อเริ่มระบบ ไม่ต้องแก้ข้อมูลเก่า
 
 แม่แบบเดิมทั้งหมดคงอยู่เป็นรายการกลางหลังอัปเกรด แต่ยังไม่มีแม่แบบที่เลือกให้ Webhook โดยอัตโนมัติ ให้เข้าไปเลือกและบันทึกจากหน้าตั้งค่า Webhook ก่อนใช้งาน แม้สอง Webhook ใช้แม่แบบเดียวกัน UUID ที่ register กับ token หนึ่งจะใช้กับอีก token ไม่ได้ และข้อมูลจริงไม่ถูกเติมจากแม่แบบ
+
+การ Register session ทั้งจากหน้าเว็บและ API ต้องระบุ token เสมอ; token ว่างหรือไม่ถูกต้องจะไม่สร้าง UUID ส่วนการทดสอบก่อนบันทึก Webhook ใช้ได้เฉพาะ token ที่เปิดรอรับค่าอยู่และมีสิทธิ์ทดสอบตามเดิม
+
+## Session Register และอายุ Session
+
+Webhook Tester มีสองแท็บ: **Webhook** ใช้ทดสอบการรับและส่งต่อแบบเดิม ส่วน **Session Register** ทดสอบ POST JSON ไปที่ `/webhook/sessions?token=...` และแสดง UUID ที่ลงทะเบียนสำเร็จ สามารถกดนำ UUID ไปใช้ในแท็บ Webhook ได้ การ Register ต้องมี token ของ Webhook ที่บันทึกแล้ว และไม่ส่งข้อมูลไปยัง destination
+
+กำหนด policy ร่วมกับ `metadatas` ได้ทั้ง public Register API และ protected API สำหรับผู้มีสิทธิ์ทดสอบ:
+
+| expiration_mode | ความหมาย | field เพิ่มเติม |
+| --- | --- | --- |
+| `unlimited` | ไม่มีหมดอายุ (ค่าเริ่มต้น) | ไม่มี |
+| `single_use` | ส่งต่อสำเร็จได้ครั้งเดียว | ไม่มี |
+| `expires_at` | หมดตามเวลา | `expires_at` เป็น RFC3339 ในอนาคต |
+| `max_uses` | หมดตามจำนวนครั้งที่ส่งต่อสำเร็จ | `max_uses` จำนวนเต็ม 1–1,000,000,000 |
+
+ตัวอย่าง JSON สำหรับส่งต่อสำเร็จได้ 3 ครั้ง:
+
+```json
+{"metadatas":{"customer":"Acme"},"expiration_mode":"max_uses","max_uses":3}
+```
+
+ตัวนับ `use_count` เพิ่มเฉพาะเมื่อ destination ตอบ **HTTP 2xx** เท่านั้น การส่งล้มเหลว เงื่อนไขไม่ตรง การรับเป็นตัวอย่าง Capture และการ Preview/อ่านข้อมูลไม่หักจำนวนครั้ง ระบบจองสิทธิ์ชั่วคราวเพื่อป้องกันการส่งพร้อมกันเกินจำนวน หากสิทธิ์ที่เหลือถูกจองอยู่จะตอบ `409` และให้ลองใหม่หลังคำขอก่อนหน้าจบ การจองที่ค้างจาก process ล้มเหลวจะกู้คืนได้หลัง 1 นาที
+
+Session ที่หมดอายุหรือใช้ครบแล้วตอบ `410` โดยไม่ส่งต่อ แต่ยังดูและลบได้ใน Session Management ซึ่งแสดง `expiration_mode`, `expires_at`, `max_uses`, `use_count` และ `status` (active/expired/exhausted) ตัวเลือก Session ใน Tester ปิดการเลือก UUID ที่หมดอายุหรือใช้ครบแล้ว
+
+อัปเกรดโดยเพิ่มตาราง policy และ reservation ผ่าน initialization เดิม ไม่เปลี่ยนวันหมดอายุหรือจำนวนครั้งของ session เก่า: รายการเดิมคงเป็น unlimited และไม่ถูกลบอัตโนมัติ การนับส่งต่อสำเร็จยังตรวจ token เจ้าของทุกครั้งและใช้ข้าม token ไม่ได้
+
+## Rule Builder
+
+ตั้ง Rule ใต้ Attach metadata และเหนือ JSON ขาออก โดยเลือกตัวแปรจากฝั่งซ้าย แล้วประกอบเงื่อนไขฝั่งขวาได้โดยไม่ต้องเขียนโค้ด เลือกตัวแปร body, metadatas หรือ item สำหรับสมาชิก array และเลือกค่าคงที่ชนิด string, number, boolean, null, array หรือ object ได้
+
+- Pass: เก็บคำขอหรือสมาชิกที่เงื่อนไขตรง
+- Block: ตัดคำขอหรือสมาชิกที่เงื่อนไขตรง
+- AND: ต้องตรงทุกข้อ / OR: ตรงอย่างน้อยหนึ่งข้อ ซ้อนกลุ่มได้ 4 ชั้น
+- รองรับ equal / not equal, in / not in, contains, เปรียบเทียบตัวเลข, overlaps, all in, exists / missing และ empty
+- ค่าคนละชนิดไม่เท่ากัน เช่น number 1 ไม่เท่ากับ string "1" การใช้ operator ผิดชนิดจะได้ HTTP 422
+- field ที่ไม่มีค่าถูกประเมินเป็น [] ส่วน exists / missing ตรวจการมี field จริง
+
+ตัวอย่าง `body.ip not in metadatas.blockip` เลือก Pass เพื่อส่งเฉพาะ IP ที่ไม่อยู่ในรายการ หรือเลือก Block เพื่อตัด IP ที่ไม่อยู่ในรายการ หากต้องการ `body.action equal body.customer or metadatas.todo` ให้สร้างกลุ่ม OR ที่มีข้อเปรียบเทียบ equal สองข้อ
+
+Rule ทำงานตามลำดับจากบนลงล่าง โดย Rule ถัดไปได้รับข้อมูลที่เหลือจาก Rule ก่อนหน้า เช่น ["a","b","c"] → Block "b" → ["a","c"] → Pass "c" → ["c"] สมาชิกที่ถูกตัดจะไม่ถูกนำกลับมา หาก array เป้าหมายว่าง ระบบหยุดส่งทั้งหมดและตอบ skipped ทั้ง body และ metadatas สามารถเป็นเป้าหมายกรอง array ได้ การกรอง metadatas ทำบนสำเนาของคำขอ ไม่แก้ข้อมูล Session ที่ Register ไว้ สมาชิกแต่ละตัวประเมินกับ snapshot ก่อนเริ่ม Rule เดียวกัน
+
+ตัวเลือก **ใช้ผล Rule กับตัวอย่าง JSON ขาออก** เริ่มต้นปิด: ตัวแปรและ Preview ใช้ข้อมูลก่อน Rule เพื่อช่วย map ค่า เมื่อเปิดจะใช้ข้อมูลที่กรองแล้ว ตัวเลือกนี้ไม่ถูกบันทึกและไม่มีผลกับการยิง webhook จริง ซึ่งใช้ Rule ทุกครั้ง หน้า Debug แสดงผลจริงแยกจากตัวอย่างสำหรับ map ค่า พร้อมจำนวนก่อน/หลัง จำนวนตรง/ถูกตัด และเหตุผลรายข้อ สามารถเล่นลำดับ หยุด หรือดูทีละขั้นได้
+
+API:
+
+- Endpoint create/update ใช้ `rules: {"version":1,"blocks":[...]}` ดู schema ใน OpenAPI แต่ละ block มี id, name, enabled, target, action และ condition
+- target เป็น request หรือ array พร้อม source (body/metadatas) และ JSON pointer เช่น /items; item ใช้ในเงื่อนไขของ array เท่านั้น
+- ละ rules ตอน PATCH เพื่อเก็บ Rule เดิม ส่ง blocks ว่างเพื่อล้าง ไม่รับ null และไม่รับ rules พร้อม conditions ที่ไม่ว่าง
+- conditions เดิมยังทำงานได้ หน้า UI แปลงเป็น Pass พร้อม exists guard เมื่อเปิดแก้ไข
+- POST /api/v1/webhook-rule-preview รับ rules, sample_body (ข้อความ JSON), metadatas ต้องมีสิทธิ์ test ไม่มีการยิงปลายทางหรือใช้โควตา Session ตอบ trace พร้อมผลจริง ข้อมูลผิดชนิดตอบ 422 พร้อม result
+- POST /api/v1/webhook-preview รับ apply_rule_result (ค่าเริ่มต้น true สำหรับ client เดิม) และคืน rule_result กับ mapping_source (original/filtered)
+- จำกัด 20 blocks, 100 ข้อเปรียบเทียบ, config 64 KiB, ค่าคงที่ 2 KiB, งบประเมินหนึ่งล้าน operation และ trace รวมประมาณ 1 MiB; trace ที่ตัดทอนมี truncated/trace_truncated
+- Session นับการใช้เฉพาะส่งปลายทางสำเร็จ HTTP 2xx; Rule ที่ skipped หรือ error ไม่เพิ่ม use_count

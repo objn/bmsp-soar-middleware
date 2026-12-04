@@ -53,6 +53,7 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 		api.With(accounts.Require("read")).Get("/webhook-endpoints/{id}/sample", webhooks.Sample)
 		api.With(accounts.Require("test")).Post("/webhook-endpoints/{id}/preview", webhooks.Preview)
 		api.With(accounts.Require("test")).Post("/webhook-preview", webhooks.Preview)
+		api.With(accounts.Require("test")).Post("/webhook-rule-preview", webhooks.RulePreview)
 		api.With(accounts.Require("test")).Get("/webhook-capture", webhooks.Capture)
 		api.With(accounts.Require("test")).Post("/webhook-capture", webhooks.Capture)
 		api.With(accounts.Require("test")).Delete("/webhook-capture", webhooks.Capture)

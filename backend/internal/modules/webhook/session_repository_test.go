@@ -5,10 +5,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"bmsp-soar-middleware/internal/platform/database"
 )
@@ -197,4 +201,117 @@ func TestSessionPersistenceAndSoftRelations(t *testing.T) {
 	if _, err = fresh.CreateSession(ctx, tokenHash(strings.Repeat("c", 32)), metadata); err != nil {
 		t.Fatalf("soft relation unexpectedly requires endpoint FK: %v", err)
 	}
+	// A failed request releases its reservation. Stale reservations recover after a crash.
+	oneUse, _ := normalizeSessionPolicy(SessionPolicy{ExpirationMode: "single_use"}, time.Now())
+	retryable, err := fresh.CreateSession(ctx, legacyKey, metadata, oneUse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := fresh.ReserveSession(ctx, legacyKey, retryable.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = fresh.ReserveSession(ctx, legacyKey, retryable.Session); !errors.Is(err, ErrSessionBusy) {
+		t.Fatal("SQL pending slot not reserved")
+	}
+	if err = fresh.FinishSession(ctx, held.ReservationID, false); err != nil {
+		t.Fatal(err)
+	}
+	held, err = fresh.ReserveSession(ctx, legacyKey, retryable.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`UPDATE bmsp_middleware_session_reservations SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1`, held.ReservationID); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := fresh.ReserveSession(ctx, legacyKey, retryable.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = fresh.FinishSession(ctx, held.ReservationID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err = fresh.FinishSession(ctx, recovered.ReservationID, true); err != nil {
+		t.Fatal(err)
+	}
+	finished, err := fresh.GetSession(ctx, legacyKey, retryable.Session)
+	if err != nil || finished.UseCount != 1 {
+		t.Fatal("SQL release or lease recovery changed successful-use count")
+	}
+	// Policies are persisted and updates cannot admit more concurrent uses than allowed.
+	for _, limit := range []int64{1, 5} {
+		mode := "max_uses"
+		if limit == 1 {
+			mode = "single_use"
+		}
+		limited, err := fresh.CreateSession(ctx, legacyKey, metadata, SessionPolicy{ExpirationMode: mode, MaxUses: &limit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var admitted atomic.Int64
+		var workers sync.WaitGroup
+		for i := 0; i < 24; i++ {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				reserved, err := fresh.ReserveSession(ctx, legacyKey, limited.Session)
+				if err == nil {
+					err = fresh.FinishSession(ctx, reserved.ReservationID, true)
+				}
+				if err == nil {
+					admitted.Add(1)
+				} else if !errors.Is(err, ErrSessionInactive) && !errors.Is(err, ErrSessionBusy) {
+					t.Errorf("consume: %v", err)
+				}
+			}()
+		}
+		workers.Wait()
+		if admitted.Load() != limit {
+			t.Fatalf("SQL usage race: %d accepted for %d", admitted.Load(), limit)
+		}
+		persisted, err := NewRepository(db).GetSession(ctx, legacyKey, limited.Session)
+		if err != nil || persisted.UseCount != limit || persisted.Status != "exhausted" {
+			t.Fatalf("policy counter not persisted: %+v %v", persisted, err)
+		}
+	}
+	future := time.Now().Add(time.Hour)
+	timed, err := fresh.CreateSession(ctx, legacyKey, metadata, SessionPolicy{ExpirationMode: "expires_at", ExpiresAt: &future})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`UPDATE bmsp_middleware_session_limits SET expires_at=NOW()-INTERVAL '1 second' WHERE session_id=$1`, timed.Session); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = fresh.ReserveSession(ctx, legacyKey, timed.Session); !errors.Is(err, ErrSessionInactive) {
+		t.Fatalf("SQL accepted expired session: %v", err)
+	}
+	var oldUUID string
+	if err = db.QueryRow(`INSERT INTO bmsp_middleware_webhook_sessions(token_key,metadatas) VALUES($1,'{}') RETURNING id`, legacyKey).Scan(&oldUUID); err != nil {
+		t.Fatal(err)
+	}
+	old, err := fresh.GetSession(ctx, legacyKey, oldUUID)
+	if err != nil || old.ExpirationMode != "unlimited" {
+		t.Fatal("legacy session default changed")
+	}
+	old, err = fresh.ReserveSession(ctx, legacyKey, oldUUID)
+	if err == nil {
+		err = fresh.FinishSession(ctx, old.ReservationID, true)
+	}
+	if err == nil {
+		err = fresh.FinishSession(ctx, old.ReservationID, true)
+	}
+	if err == nil {
+		old, err = fresh.GetSession(ctx, legacyKey, oldUUID)
+	}
+	if err != nil || old.UseCount != 1 || old.Status != "active" {
+		t.Fatalf("legacy consume: %+v %v", old, err)
+	}
+	if err = database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	old, err = fresh.GetSession(ctx, legacyKey, oldUUID)
+	if err != nil || old.UseCount != 1 {
+		t.Fatal("migration reset use counts")
+	}
+
 }

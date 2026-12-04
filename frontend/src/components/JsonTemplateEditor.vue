@@ -27,7 +27,9 @@ const codeTheme = () => EditorView.theme({
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
   '.cm-gutters': { backgroundColor: 'var(--surface-muted)', color: 'var(--text-muted)', borderColor: 'var(--border)' },
   '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--editor-active)' },
-  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--editor-selection)' },
+  // Selection is drawn behind the text; active-line and variable backgrounds
+  // must remain translucent so dragging a range stays visible.
+  '.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': { backgroundColor: 'var(--editor-selection)' },
   '.cm-content ::selection': { backgroundColor: 'var(--editor-selection)' },
 }, { dark: theme.value === 'dark' })
 let editor

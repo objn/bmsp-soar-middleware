@@ -69,7 +69,7 @@
           "Webhook"
         ],
         "summary": "Receive a GET webhook",
-        "description": "Receives token in query. Other query fields form the input JSON. If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery. Optional session UUID loads metadatas separately from body. No session yields {}. Missing metadata references become null (whole value) or empty text (interpolation); missing body references still return 422. Templates never supply runtime defaults.",
+        "description": "Receives token in query. Other query fields form the input JSON. If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery. Optional session UUID loads metadatas separately from body. No session yields {}. Missing metadata references become null (whole value) or empty text (interpolation); missing body references still return 422. Templates never supply runtime defaults. Session usage is reserved before forwarding and committed only after destination HTTP 2xx. Failed sends, skipped conditions and capture-only requests release the reservation without incrementing use_count. Read/preview requests never reserve or consume sessions.",
         "operationId": "receiveGetWebhook",
         "parameters": [
           {
@@ -161,6 +161,12 @@
           "405": {
             "description": "A receive test is armed for the other HTTP method. Nothing is forwarded and the listener stays active."
           },
+          "409": {
+            "description": "Another in-flight request holds the remaining session usage slot; retry after it completes."
+          },
+          "410": {
+            "description": "Session expired or successful-use limit exhausted; nothing is forwarded."
+          },
           "422": {
             "description": "Non-JSON payload for JSON rules or destination GET; missing template field, non-object GET payload or transformed output over 1 MiB",
             "content": {
@@ -212,7 +218,7 @@
           "Webhook"
         ],
         "summary": "Receive a POST webhook",
-        "description": "Receives token in query. HTTP body is the input (maximum 1 MiB). If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery. Optional session UUID loads metadatas separately from body. No session yields {}. Missing metadata references become null (whole value) or empty text (interpolation); missing body references still return 422. Templates never supply runtime defaults.",
+        "description": "Receives token in query. HTTP body is the input (maximum 1 MiB). If a receive test is armed for this token, the next request is captured without forwarding even before the route is saved. Otherwise the saved route is required and forwards according to its configuration. Accept negotiation: application/json, */*, or a missing Accept header keeps the JSON response. An explicit HTML preference that outranks JSON (for example the normal browser navigation Accept header) processes the request once, then returns 303 See Other with a relative Location to a public result page. Equal explicit HTML/JSON preferences keep JSON. No login is required. Refreshing the result page does not send the webhook again; reopening the original webhook URL creates a new delivery. Optional session UUID loads metadatas separately from body. No session yields {}. Missing metadata references become null (whole value) or empty text (interpolation); missing body references still return 422. Templates never supply runtime defaults. Session usage is reserved before forwarding and committed only after destination HTTP 2xx. Failed sends, skipped conditions and capture-only requests release the reservation without incrementing use_count. Read/preview requests never reserve or consume sessions.",
         "operationId": "receivePostWebhook",
         "requestBody": {
           "required": false,
@@ -302,6 +308,12 @@
           },
           "405": {
             "description": "A receive test is armed for the other HTTP method. Nothing is forwarded and the listener stays active."
+          },
+          "409": {
+            "description": "Another in-flight request holds the remaining session usage slot; retry after it completes."
+          },
+          "410": {
+            "description": "Session expired or successful-use limit exhausted; nothing is forwarded."
           },
           "413": {
             "description": "Request body exceeds 1 MiB",
@@ -1653,7 +1665,7 @@
         },
         "responses": {
           "201": {
-            "description": "New UUID session; persists until deleted, no automatic expiry",
+            "description": "New token-bound UUID session with the requested lifetime policy; defaults to unlimited.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1663,7 +1675,7 @@
             }
           },
           "400": {
-            "description": "Exactly one token query value and metadata object (max 64 KiB) required",
+            "description": "Exactly one token query value and metadata object (max 64 KiB) required; invalid expiration policy, non-future expires_at, or max_uses outside 1–1000000000",
             "content": {
               "application/json": {
                 "schema": {
@@ -1928,6 +1940,9 @@
                 }
               }
             }
+          },
+          "410": {
+            "description": "When token is supplied, an expired/exhausted session is rejected. Omit token to inspect its management record without consuming a use."
           },
           "503": {
             "description": "Database unavailable",
@@ -2373,6 +2388,85 @@
           }
         ]
       }
+    },
+    "/api/v1/webhook-rule-preview": {
+      "post": {
+        "tags": [
+          "Webhook configuration"
+        ],
+        "summary": "Evaluate Rule pipeline without forwarding or consuming a Session",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "description": "Requires test permission. Returns 422 for invalid runtime operand types; response includes error and result trace. Invalid configuration returns 400. Evaluation has a 3 second deadline, one million operation budget and bounded traces.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "rules",
+                  "sample_body"
+                ],
+                "properties": {
+                  "rules": {
+                    "$ref": "#/components/schemas/RuleSet"
+                  },
+                  "sample_body": {
+                    "type": "string",
+                    "maxLength": 1048576
+                  },
+                  "metadatas": {
+                    "$ref": "#/components/schemas/SessionMetadata"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rule result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient permission"
+          },
+          "422": {
+            "description": "Runtime type error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/RuleResult"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2508,6 +2602,9 @@
           },
           "metadata_template": {
             "$ref": "#/components/schemas/SessionTemplate"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RuleSet"
           }
         }
       },
@@ -2592,6 +2689,9 @@
           "metadata_template_id": {
             "type": "string",
             "description": "UUID of the global metadata template selected by this webhook, or empty string for none. On PATCH omit to preserve the selection; an empty string clears it. This is advisory and never injects runtime session data."
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RuleSet"
           }
         }
       },
@@ -2676,6 +2776,9 @@
           "metadata_template_id": {
             "type": "string",
             "description": "UUID of the global metadata template selected by this webhook, or empty string for none. On PATCH omit to preserve the selection; an empty string clears it. This is advisory and never injects runtime session data."
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RuleSet"
           }
         }
       },
@@ -2787,6 +2890,14 @@
           },
           "metadatas": {
             "$ref": "#/components/schemas/SessionMetadata"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RuleSet"
+          },
+          "apply_rule_result": {
+            "type": "boolean",
+            "default": true,
+            "description": "UI mapping preference only. False maps original body/metadatas and still returns actual Rule decision. The frontend starts unchecked. Runtime webhook always applies Rules."
           }
         }
       },
@@ -2811,6 +2922,15 @@
           },
           "content_type": {
             "type": "string"
+          },
+          "rule_result": {
+            "$ref": "#/components/schemas/RuleResult"
+          },
+          "mapping_source": {
+            "enum": [
+              "original",
+              "filtered"
+            ]
           }
         }
       },
@@ -3071,8 +3191,47 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "expiration_mode": {
+            "type": "string",
+            "enum": [
+              "unlimited",
+              "single_use",
+              "expires_at",
+              "max_uses"
+            ],
+            "default": "unlimited",
+            "description": "unlimited: no expiry; single_use: one successful forward; expires_at: requires a future expires_at; max_uses: requires max_uses. Modes are mutually exclusive."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Future RFC3339 timestamp; required only for expiration_mode=expires_at."
+          },
+          "max_uses": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "Successful forward limit for max_uses mode; single_use derives 1 automatically."
+          },
+          "use_count": {
+            "type": "integer",
+            "format": "int64",
+            "readOnly": true,
+            "description": "Number of confirmed successful destination forwards (HTTP 2xx). Failed sends, skipped conditions, captures, read-only checks and previews do not increment it."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "expired",
+              "exhausted"
+            ],
+            "readOnly": true
           }
-        }
+        },
+        "description": "Token-bound session with optional expiry or successful-use limit. Old sessions and omitted policies remain unlimited. Expired/exhausted records stay visible for management. Temporary reservations serialize concurrent limited uses and are released on failure; abandoned reservations recover after one minute."
       },
       "SessionTemplate": {
         "type": "object",
@@ -3109,6 +3268,29 @@
         "properties": {
           "metadatas": {
             "$ref": "#/components/schemas/SessionMetadata"
+          },
+          "expiration_mode": {
+            "type": "string",
+            "enum": [
+              "unlimited",
+              "single_use",
+              "expires_at",
+              "max_uses"
+            ],
+            "default": "unlimited",
+            "description": "unlimited: no expiry; single_use: one successful forward; expires_at: requires a future expires_at; max_uses: requires max_uses. Modes are mutually exclusive."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Future RFC3339 timestamp; required only for expiration_mode=expires_at."
+          },
+          "max_uses": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "Successful forward limit for max_uses mode; single_use derives 1 automatically."
           }
         }
       },
@@ -3140,8 +3322,260 @@
           },
           "metadatas": {
             "$ref": "#/components/schemas/SessionMetadata"
+          },
+          "expiration_mode": {
+            "type": "string",
+            "enum": [
+              "unlimited",
+              "single_use",
+              "expires_at",
+              "max_uses"
+            ],
+            "default": "unlimited",
+            "description": "unlimited: no expiry; single_use: one successful forward; expires_at: requires a future expires_at; max_uses: requires max_uses. Modes are mutually exclusive."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Future RFC3339 timestamp; required only for expiration_mode=expires_at."
+          },
+          "max_uses": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "Successful forward limit for max_uses mode; single_use derives 1 automatically."
           }
         }
+      },
+      "RuleOperand": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "field",
+              "literal"
+            ]
+          },
+          "source": {
+            "enum": [
+              "body",
+              "metadatas",
+              "item"
+            ]
+          },
+          "pointer": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "RFC 6901 JSON pointer; empty selects root. Missing values evaluate as []."
+          },
+          "value": {
+            "description": "Typed JSON literal, up to 2 KiB."
+          }
+        }
+      },
+      "RuleCondition": {
+        "type": "object",
+        "required": [
+          "kind",
+          "operator"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "comparison",
+              "group"
+            ]
+          },
+          "operator": {
+            "enum": [
+              "and",
+              "or",
+              "eq",
+              "ne",
+              "in",
+              "not_in",
+              "contains",
+              "not_contains",
+              "gt",
+              "gte",
+              "lt",
+              "lte",
+              "overlaps",
+              "not_overlaps",
+              "all_in",
+              "exists",
+              "missing",
+              "is_empty",
+              "not_empty"
+            ]
+          },
+          "left": {
+            "$ref": "#/components/schemas/RuleOperand"
+          },
+          "right": {
+            "$ref": "#/components/schemas/RuleOperand"
+          },
+          "children": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/RuleCondition"
+            }
+          }
+        },
+        "description": "Groups short circuit AND/OR. Maximum four nested groups and 100 comparisons across all blocks. item operands require an array target. Numeric comparisons require numbers; in requires right array; contains requires left array or two strings. Typed equality has no coercion."
+      },
+      "RuleSet": {
+        "type": "object",
+        "required": [
+          "version",
+          "blocks"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "blocks": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "target",
+                "action",
+                "condition"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "target": {
+                  "type": "object",
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "request",
+                        "array"
+                      ]
+                    },
+                    "source": {
+                      "enum": [
+                        "body",
+                        "metadatas"
+                      ]
+                    },
+                    "pointer": {
+                      "type": "string",
+                      "maxLength": 512
+                    }
+                  }
+                },
+                "action": {
+                  "enum": [
+                    "pass",
+                    "block"
+                  ]
+                },
+                "condition": {
+                  "$ref": "#/components/schemas/RuleCondition"
+                }
+              }
+            }
+          }
+        },
+        "description": "Ordered pipeline (64 KiB maximum). Pass keeps matches; Block removes matches. Each block sees the previous result. Empty filtered arrays stop delivery. Metadata is filtered on a copy; registered Session metadata is unchanged. Omit on PATCH to preserve, send empty blocks to clear; null and simultaneous nonempty conditions are rejected."
+      },
+      "RuleResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "pass",
+              "skipped",
+              "error"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "metadatas": {
+            "$ref": "#/components/schemas/SessionMetadata"
+          },
+          "trace": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "continue",
+                    "skipped",
+                    "error",
+                    "disabled",
+                    "not_evaluated"
+                  ]
+                },
+                "input_count": {
+                  "type": "integer"
+                },
+                "output_count": {
+                  "type": "integer"
+                },
+                "matched_count": {
+                  "type": "integer"
+                },
+                "removed_count": {
+                  "type": "integer"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "input": {},
+                "output": {},
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "trace_truncated": {
+            "type": "boolean"
+          }
+        },
+        "description": "Before/after values and per-item condition traces are bounded and may be truncated. Debug is side-effect free."
       }
     },
     "responses": {

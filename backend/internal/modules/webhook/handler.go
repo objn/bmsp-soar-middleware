@@ -47,13 +47,6 @@ func (h *Handler) receiveJSON(w http.ResponseWriter, r *http.Request) {
 		h.sessionError(w, err)
 		return
 	}
-	var metadata json.RawMessage
-	sample := &Sample{}
-	if session != nil {
-		metadata = session.Metadatas
-		sample.Session = session.Session
-		sample.Metadatas = metadata
-	}
 	var body []byte
 	contentType := "application/json"
 	if r.Method == http.MethodPost {
@@ -85,6 +78,31 @@ func (h *Handler) receiveJSON(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 413, "webhook body exceeds 1 MiB")
 		return
 	}
+	var metadata json.RawMessage
+	reservationID := ""
+	finalizing := false
+	defer func() {
+		if reservationID != "" && !finalizing {
+			_ = h.service.finishSession(ctx, reservationID, false)
+		}
+	}()
+	sample := &Sample{}
+	if session != nil {
+		state, captureErr := h.service.CaptureState(tokens[0])
+		if captureErr == nil && state.Listening && state.Method != "" && state.Method != r.Method {
+			h.writeError(w, ErrCaptureMethod)
+			return
+		}
+		session, err = h.service.reserveSession(ctx, tokens[0], sessionID)
+		if err != nil {
+			h.sessionError(w, err)
+			return
+		}
+		reservationID = session.ReservationID
+		metadata = session.Metadatas
+		sample.Session = session.Session
+		sample.Metadatas = metadata
+	}
 	captured, captureErr := h.service.captureInput(tokens[0], r.Method, contentType, body, session)
 	if captureErr != nil {
 		h.writeError(w, captureErr)
@@ -115,6 +133,11 @@ func (h *Handler) receiveJSON(w http.ResponseWriter, r *http.Request) {
 			response.JSON(w, 200, map[string]string{"status": "skipped"})
 			return
 		}
+		h.writeError(w, err)
+		return
+	}
+	finalizing = true
+	if err := h.service.finishSession(ctx, reservationID, true); err != nil {
 		h.writeError(w, err)
 		return
 	}

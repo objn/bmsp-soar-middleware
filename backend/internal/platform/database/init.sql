@@ -76,3 +76,30 @@ CREATE TABLE IF NOT EXISTS bmsp_middleware_endpoint_metadata (
  endpoint_id UUID PRIMARY KEY REFERENCES bmsp_middleware_webhook_endpoints(id) ON DELETE CASCADE,
  template_id UUID NOT NULL REFERENCES bmsp_middleware_session_templates(id) ON DELETE CASCADE
 );
+
+-- Existing sessions without a limits row retain unlimited use.
+CREATE TABLE IF NOT EXISTS bmsp_middleware_session_limits (
+ session_id UUID PRIMARY KEY REFERENCES bmsp_middleware_webhook_sessions(id) ON DELETE CASCADE,
+ expiration_mode VARCHAR(20) NOT NULL DEFAULT 'unlimited' CHECK (expiration_mode IN ('unlimited','single_use','expires_at','max_uses')),
+ expires_at TIMESTAMPTZ,
+ max_uses BIGINT CHECK (max_uses BETWEEN 1 AND 1000000000),
+ use_count BIGINT NOT NULL DEFAULT 0 CHECK (use_count >= 0),
+ CHECK (
+  (expiration_mode='unlimited' AND expires_at IS NULL AND max_uses IS NULL) OR
+  (expiration_mode='single_use' AND expires_at IS NULL AND max_uses IS NOT NULL AND max_uses=1) OR
+  (expiration_mode='expires_at' AND expires_at IS NOT NULL AND max_uses IS NULL) OR
+  (expiration_mode='max_uses' AND expires_at IS NULL AND max_uses IS NOT NULL)
+ )
+);
+
+CREATE TABLE IF NOT EXISTS bmsp_middleware_session_reservations (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ session_id UUID NOT NULL REFERENCES bmsp_middleware_webhook_sessions(id) ON DELETE CASCADE,
+ expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bmsp_session_reservations_session_idx ON bmsp_middleware_session_reservations(session_id,expires_at);
+
+CREATE TABLE IF NOT EXISTS bmsp_middleware_endpoint_rules (
+ endpoint_id UUID PRIMARY KEY REFERENCES bmsp_middleware_webhook_endpoints(id) ON DELETE CASCADE,
+ rules JSONB NOT NULL CHECK (jsonb_typeof(rules)='object')
+);

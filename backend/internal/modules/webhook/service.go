@@ -55,6 +55,9 @@ func validDestination(name, destination string) bool {
 func (s *Service) List(ctx context.Context) ([]Endpoint, error) { return s.store.List(ctx) }
 func (s *Service) Create(ctx context.Context, input CreateRequest) (Endpoint, error) {
 	input.CaptureOnly = false
+	if _, err := decodeRuleSet(input.Rules, input.Conditions); err != nil {
+		return Endpoint{}, err
+	}
 	if input.MetadataTemplateID != "" && !validID(input.MetadataTemplateID) {
 		return Endpoint{}, ErrInvalid
 	}
@@ -93,6 +96,9 @@ func (s *Service) Create(ctx context.Context, input CreateRequest) (Endpoint, er
 }
 func (s *Service) Update(ctx context.Context, id string, input UpdateRequest) (Endpoint, error) {
 	input.CaptureOnly = false
+	if _, err := decodeRuleSet(input.Rules, input.Conditions); err != nil {
+		return Endpoint{}, err
+	}
 	if input.MetadataTemplateID != nil && *input.MetadataTemplateID != "" && !validID(*input.MetadataTemplateID) {
 		return Endpoint{}, ErrInvalid
 	}
@@ -150,7 +156,7 @@ func (s *Service) Forward(ctx context.Context, endpoint Endpoint, body []byte, c
 }
 
 func prepareRequest(ctx context.Context, endpoint Endpoint, body []byte, contentType string, metadata ...json.RawMessage) (*http.Request, error) {
-	body, contentType, err := preparePayload(endpoint, body, contentType, metadata...)
+	body, contentType, err := preparePayloadWithContext(ctx, endpoint, body, contentType, metadata...)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +232,31 @@ func (s *Service) Preview(ctx context.Context, input PreviewRequest) (PreviewRes
 	if method == "" || input.DestinationURL != "" && !validDestination("preview", input.DestinationURL) {
 		return PreviewResult{}, ErrInvalid
 	}
-	req, err := prepareRequest(ctx, Endpoint{BodyMode: mode, BodyTemplate: template, Conditions: conditions, DestinationMethod: method, DestinationURL: input.DestinationURL}, []byte(input.SampleBody), input.ContentType, input.Metadatas)
+	rules, err := decodeRuleSet(input.Rules, input.Conditions)
+	if err != nil {
+		return PreviewResult{}, err
+	}
+	if rules == nil && len(conditions) > 0 {
+		rules = legacyRuleSet(conditions)
+	}
+	evaluation, ruleErr := evaluateRuleSet(ctx, rules, []byte(input.SampleBody), input.Metadatas, true)
+	apply := input.ApplyRuleResult == nil || *input.ApplyRuleResult
+	source := "original"
+	if apply {
+		source = "filtered"
+	}
+	if ruleErr != nil && apply {
+		return PreviewResult{}, ruleErr
+	}
+	if apply && evaluation.Status == "skipped" {
+		return PreviewResult{Status: "skipped", Method: method, URL: input.DestinationURL, RuleResult: &evaluation, MappingSource: source}, nil
+	}
+	sample, meta := input.SampleBody, input.Metadatas
+	if apply {
+		sample = evaluation.Body
+		meta = evaluation.Metadatas
+	}
+	req, err := prepareRequest(ctx, Endpoint{BodyMode: mode, BodyTemplate: template, DestinationMethod: method, DestinationURL: input.DestinationURL}, []byte(sample), input.ContentType, meta)
 	if err == ErrSkipped {
 		return PreviewResult{Status: "skipped", Method: method, URL: input.DestinationURL}, nil
 	}
@@ -238,7 +268,7 @@ func (s *Service) Preview(ctx context.Context, input PreviewRequest) (PreviewRes
 		body, _ = io.ReadAll(req.Body)
 		req.Body.Close()
 	}
-	return PreviewResult{Status: "ready", Method: method, URL: req.URL.String(), Body: string(body), ContentType: req.Header.Get("Content-Type")}, nil
+	return PreviewResult{RuleResult: &evaluation, MappingSource: source, Status: "ready", Method: method, URL: req.URL.String(), Body: string(body), ContentType: req.Header.Get("Content-Type")}, nil
 }
 
 func normalizeMethod(method string) string {

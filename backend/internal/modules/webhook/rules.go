@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"regexp"
@@ -95,6 +96,28 @@ func lookup(body any, field string) (any, bool) {
 }
 
 func preparePayload(endpoint Endpoint, body []byte, contentType string, metadata ...json.RawMessage) ([]byte, string, error) {
+	return preparePayloadWithContext(context.Background(), endpoint, body, contentType, metadata...)
+}
+func preparePayloadWithContext(ctx context.Context, endpoint Endpoint, body []byte, contentType string, metadata ...json.RawMessage) ([]byte, string, error) {
+	if endpoint.Rules != nil {
+		var meta json.RawMessage
+		if len(metadata) > 0 {
+			meta = metadata[0]
+		}
+		result, err := evaluateRuleSet(ctx, endpoint.Rules, body, meta, false)
+		if err != nil {
+			return nil, "", err
+		}
+		if result.Status == "skipped" {
+			return nil, "", ErrSkipped
+		}
+		if string(body) != result.Body {
+			contentType = "application/json"
+		}
+		body = []byte(result.Body)
+		metadata = []json.RawMessage{result.Metadatas}
+		endpoint.Conditions = nil
+	}
 	if len(endpoint.Conditions) == 0 && endpoint.BodyMode != "template" {
 		return body, contentType, nil
 	}

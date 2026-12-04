@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -88,11 +89,36 @@ func TestTemplateSourcePersistence(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatal("failed source write left an endpoint behind")
 	}
+	// Rules survive reloads and an omitted PATCH, and explicit empty blocks clear them.
+	rules := &RuleSet{Version: 1, Blocks: []RuleBlock{rb("saved", "pass", RuleTarget{Kind: "request"}, rc("exists", rf("body", "/ip"), nil))}}
+	ruleJSON, _ := json.Marshal(rules)
+	update := UpdateRequest{Name: "With rules", DestinationURL: target.URL, BodyMode: "original", Rules: ruleJSON}
+	item, err = service.Update(ctx, item.ID, update)
+	if err != nil || item.Rules == nil {
+		t.Fatalf("save rules: %+v %v", item, err)
+	}
+	found, err = fresh.FindByToken(ctx, item.Token, tokenHash(item.Token))
+	if err != nil || found.Rules == nil || found.Rules.Blocks[0].ID != "saved" {
+		t.Fatalf("reload rules: %+v %v", found, err)
+	}
+	update.Rules = nil
+	item, err = service.Update(ctx, item.ID, update)
+	if err != nil || item.Rules == nil || len(item.Rules.Blocks) != 1 {
+		t.Fatalf("omission lost rules: %+v %v", item, err)
+	}
+	update.Rules = json.RawMessage(`{"version":1,"blocks":[]}`)
+	item, err = service.Update(ctx, item.ID, update)
+	if err != nil || item.Rules == nil || len(item.Rules.Blocks) != 0 {
+		t.Fatalf("clear rules: %+v %v", item, err)
+	}
 	if err = service.Delete(ctx, item.ID); err != nil {
 		t.Fatal(err)
 	}
 	var count int
 	if err = db.QueryRow(`SELECT count(*) FROM bmsp_middleware_webhook_templates`).Scan(&count); err != nil || count != 0 {
 		t.Fatal("source did not cascade with endpoint deletion")
+	}
+	if err = db.QueryRow(`SELECT count(*) FROM bmsp_middleware_endpoint_rules`).Scan(&count); err != nil || count != 0 {
+		t.Fatal("rules did not cascade with endpoint deletion")
 	}
 }

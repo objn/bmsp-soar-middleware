@@ -5,33 +5,86 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const sessionUUID = "550e8400-e29b-41d4-a716-446655440000"
 
 type memorySessionStore struct {
+	mu           sync.Mutex
+	reservations map[string]string
+	sequence     int
 	testStore
 	sessions  map[string]WebhookSession
 	templates map[string]SessionTemplate
 }
 
 func newMemorySessions(token string) *memorySessionStore {
-	return &memorySessionStore{testStore: testStore{endpoint: Endpoint{ID: sessionUUID, Token: token}, hash: token}, sessions: map[string]WebhookSession{}, templates: map[string]SessionTemplate{}}
+	return &memorySessionStore{reservations: map[string]string{}, testStore: testStore{endpoint: Endpoint{ID: sessionUUID, Token: token}, hash: token}, sessions: map[string]WebhookSession{}, templates: map[string]SessionTemplate{}}
 }
-func (s *memorySessionStore) CreateSession(_ context.Context, key string, metadata json.RawMessage) (WebhookSession, error) {
+func (s *memorySessionStore) CreateSession(_ context.Context, key string, metadata json.RawMessage, policies ...SessionPolicy) (WebhookSession, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	item := WebhookSession{Session: sessionUUID, TokenKey: key, Metadatas: metadata}
+	if len(policies) > 0 {
+		item.SessionPolicy = policies[0]
+	}
+	item.Status = item.state(time.Now())
 	s.sessions[item.Session] = item
 	return item, nil
 }
 func (s *memorySessionStore) GetSession(_ context.Context, key, id string) (WebhookSession, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	item, ok := s.sessions[id]
 	if !ok || key != "" && key != item.TokenKey {
 		return WebhookSession{}, ErrSessionNotFound
 	}
 	return item, nil
+}
+func (s *memorySessionStore) ReserveSession(_ context.Context, key, id string) (WebhookSession, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	item, ok := s.sessions[id]
+	if !ok || item.TokenKey != key {
+		return WebhookSession{}, ErrSessionNotFound
+	}
+	if item.state(time.Now()) != "active" {
+		return WebhookSession{}, ErrSessionInactive
+	}
+	pending := int64(0)
+	for _, owner := range s.reservations {
+		if owner == id {
+			pending++
+		}
+	}
+	if item.MaxUses != nil && item.UseCount+pending >= *item.MaxUses {
+		return WebhookSession{}, ErrSessionBusy
+	}
+	s.sequence++
+	item.ReservationID = "reservation-" + strconv.Itoa(s.sequence)
+	s.reservations[item.ReservationID] = id
+	return item, nil
+}
+func (s *memorySessionStore) FinishSession(_ context.Context, id string, success bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	owner, ok := s.reservations[id]
+	if !ok {
+		return nil
+	}
+	delete(s.reservations, id)
+	if success {
+		item := s.sessions[owner]
+		item.UseCount++
+		item.Status = item.state(time.Now())
+		s.sessions[owner] = item
+	}
+	return nil
 }
 func (s *memorySessionStore) ListSessions(context.Context, string) ([]WebhookSession, error) {
 	return []WebhookSession{}, nil
@@ -141,6 +194,18 @@ func TestSessionKeyUsesStableStoredIdentity(t *testing.T) {
 	after, err := service.sessionKey(context.Background(), token, false)
 	if err != nil || before != after || after != store.endpoint.TokenKey {
 		t.Fatal("legacy token recall changed session identity")
+	}
+}
+
+func TestSessionRegistrationRequiresBoundToken(t *testing.T) {
+	store := newMemorySessions(strings.Repeat("a", 32))
+	handler := NewHandler(NewService(store))
+	for _, body := range []string{`{"metadatas":{}}`, `{"token":"","metadatas":{}}`, `{"token":"   ","metadatas":{}}`, `{"token":"` + strings.Repeat("b", 32) + `","metadatas":{}}`} {
+		w := httptest.NewRecorder()
+		handler.Sessions(w, httptest.NewRequest("POST", "/api/v1/webhook-sessions", strings.NewReader(body)))
+		if w.Code != 400 || len(store.sessions) != 0 {
+			t.Fatalf("session created without valid bound token: %d %s", w.Code, w.Body.String())
+		}
 	}
 }
 

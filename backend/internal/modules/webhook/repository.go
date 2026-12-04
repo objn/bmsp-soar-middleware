@@ -13,15 +13,15 @@ type Repository struct{ db *sql.DB }
 
 func NewRepository(db *sql.DB) *Repository { return &Repository{db} }
 
-const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token, COALESCE((SELECT source FROM bmsp_middleware_webhook_templates WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id),'') AS body_template_source, btrim(token_hash::text) AS token_identity, (SELECT json_build_object('id',t.id,'name',t.name,'metadatas',t.metadatas,'created_at',t.created_at) FROM bmsp_middleware_endpoint_metadata m JOIN bmsp_middleware_session_templates t ON t.id=m.template_id WHERE m.endpoint_id=bmsp_middleware_webhook_endpoints.id) AS metadata_template`
+const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token, COALESCE((SELECT source FROM bmsp_middleware_webhook_templates WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id),'') AS body_template_source, btrim(token_hash::text) AS token_identity, (SELECT json_build_object('id',t.id,'name',t.name,'metadatas',t.metadatas,'created_at',t.created_at) FROM bmsp_middleware_endpoint_metadata m JOIN bmsp_middleware_session_templates t ON t.id=m.template_id WHERE m.endpoint_id=bmsp_middleware_webhook_endpoints.id) AS metadata_template, (SELECT rules FROM bmsp_middleware_endpoint_rules WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id) AS rules`
 
 type rowScanner interface{ Scan(...any) error }
 
 func scanEndpoint(row rowScanner) (Endpoint, error) {
 	var item Endpoint
-	var template, conditions, metadataTemplate []byte
+	var template, conditions, metadataTemplate, ruleData []byte
 	var tokenIdentity string
-	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token, &item.BodyTemplateSource, &tokenIdentity, &metadataTemplate)
+	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token, &item.BodyTemplateSource, &tokenIdentity, &metadataTemplate, &ruleData)
 	if err != nil {
 		return Endpoint{}, err
 	}
@@ -31,6 +31,11 @@ func scanEndpoint(row rowScanner) (Endpoint, error) {
 		}
 		if item.MetadataTemplate != nil {
 			item.MetadataTemplateID = item.MetadataTemplate.ID
+		}
+	}
+	if len(ruleData) > 0 {
+		if err := json.Unmarshal(ruleData, &item.Rules); err != nil {
+			return Endpoint{}, err
 		}
 	}
 	item.TokenKey = tokenHash(tokenIdentity)
@@ -89,6 +94,12 @@ func (r *Repository) Create(ctx context.Context, input CreateRequest, hash strin
 		return Endpoint{}, err
 	}
 	item.MetadataTemplateID = input.MetadataTemplateID
+	if len(input.Rules) > 0 {
+		item.Rules, err = saveRuleSet(ctx, tx, item.ID, input.Rules)
+		if err != nil {
+			return Endpoint{}, err
+		}
+	}
 	if err = saveTemplateSource(ctx, tx, item.ID, input.BodyTemplateSource); err != nil {
 		return Endpoint{}, err
 	}
@@ -125,6 +136,15 @@ func (r *Repository) Update(ctx context.Context, id string, input UpdateRequest)
 	}
 	if err != nil {
 		return Endpoint{}, err
+	}
+	if item.Rules != nil && len(input.Conditions) > 0 && len(input.Rules) == 0 {
+		return Endpoint{}, ErrInvalid
+	}
+	if len(input.Rules) > 0 {
+		item.Rules, err = saveRuleSet(ctx, tx, id, input.Rules)
+		if err != nil {
+			return Endpoint{}, err
+		}
 	}
 	if input.MetadataTemplateID != nil {
 		item.MetadataTemplate, err = saveEndpointMetadata(ctx, tx, id, *input.MetadataTemplateID)

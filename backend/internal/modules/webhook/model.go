@@ -25,6 +25,7 @@ var (
 )
 
 type Endpoint struct {
+	Rules              *RuleSet         `json:"rules,omitempty"`
 	MetadataTemplateID string           `json:"metadata_template_id"`
 	MetadataTemplate   *SessionTemplate `json:"metadata_template,omitempty"`
 	TokenKey           string           `json:"token_key"`
@@ -43,6 +44,7 @@ type Endpoint struct {
 }
 
 type CreateRequest struct {
+	Rules              json.RawMessage `json:"rules,omitempty"`
 	MetadataTemplateID string          `json:"metadata_template_id"`
 	Name               string          `json:"name"`
 	Description        string          `json:"description"`
@@ -57,6 +59,7 @@ type CreateRequest struct {
 }
 
 type UpdateRequest struct {
+	Rules              json.RawMessage `json:"rules,omitempty"`
 	MetadataTemplateID *string         `json:"metadata_template_id,omitempty"`
 	Token              string          `json:"token,omitempty"`
 	Name               string          `json:"name"`
@@ -81,16 +84,19 @@ type Sample struct {
 
 type PreviewRequest struct {
 	UpdateRequest
-	Metadatas   json.RawMessage `json:"metadatas,omitempty"`
-	SampleBody  string          `json:"sample_body"`
-	ContentType string          `json:"content_type"`
+	ApplyRuleResult *bool           `json:"apply_rule_result,omitempty"`
+	Metadatas       json.RawMessage `json:"metadatas,omitempty"`
+	SampleBody      string          `json:"sample_body"`
+	ContentType     string          `json:"content_type"`
 }
 type PreviewResult struct {
-	Status      string `json:"status"`
-	Method      string `json:"method"`
-	URL         string `json:"url"`
-	Body        string `json:"body"`
-	ContentType string `json:"content_type"`
+	RuleResult    *RuleResult `json:"rule_result,omitempty"`
+	MappingSource string      `json:"mapping_source,omitempty"`
+	Status        string      `json:"status"`
+	Method        string      `json:"method"`
+	URL           string      `json:"url"`
+	Body          string      `json:"body"`
+	ContentType   string      `json:"content_type"`
 }
 
 type Condition struct {

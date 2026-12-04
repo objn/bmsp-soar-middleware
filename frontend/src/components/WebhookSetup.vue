@@ -3,6 +3,9 @@ import { apiFetch as fetch } from '../lib/api.js'
 import { can, apiJSON } from '../lib/api.js'
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import BodyMapper from './BodyMapper.vue'
+import AttachMetadata from './AttachMetadata.vue'
+import RuleBuilder from './RuleBuilder.vue'
+import { emptyRuleSet, migrateConditions, ruleValidation } from '../lib/ruleBuilder.js'
 const JsonTemplateEditor = defineAsyncComponent(() => import('./JsonTemplateEditor.vue'))
 import { generateRouteToken } from '../lib/routeToken.js'
 import { parseTemplate } from '../lib/jsonTemplate.js'
@@ -20,7 +23,6 @@ async function details(item) {
 const emit = defineEmits(['test-key', 'edit-key', 'create-key'])
 const endpoints = ref([])
 const metadataTemplates = ref([]), metadataTemplateId = ref('')
-const selectedMetadataTemplate = computed(() => metadataTemplates.value.find(item => item.id === metadataTemplateId.value) || null)
 async function loadMetadataTemplates() { try { metadataTemplates.value = await apiJSON(props.apiBase, '/session-templates') } catch (cause) { error.value = cause.message } }
 const editId = ref(null)
 const name = ref('')
@@ -30,16 +32,11 @@ const destinationUrl = ref('')
 const destinationMethod = ref('POST')
 const bodyMode = ref('original')
 const bodyTemplate = ref('{\n  "message": "{{body.event}}",\n  "data": "{{body}}"\n}')
-const conditions = ref([])
+const rules = ref(emptyRuleSet())
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const deleteId = ref(null)
-const conditionValues = computed(() => conditions.value.map(item => {
-  let value = item.value
-  try { value = JSON.parse(value) } catch { /* Plain text is compared as a string. */ }
-  return { field: item.field, equals: value }
-}))
 const receiveUrl = computed(() => `${(props.prefixDomain || props.apiBase).replace(/\/+$/, '')}/webhook?token=${encodeURIComponent(routeKey.value)}`)
 
 async function request(path = '', options = {}) {
@@ -57,7 +54,7 @@ async function loadKeys() {
 }
 function reset() {
   editId.value = null; metadataTemplateId.value = ''; name.value = ''; description.value = ''; routeKey.value = ''; destinationUrl.value = ''
-  destinationMethod.value = 'POST'; bodyMode.value = 'original'; conditions.value = []
+  destinationMethod.value = 'POST'; bodyMode.value = 'original'; rules.value = emptyRuleSet()
   bodyTemplate.value = '{\n  "message": "{{body.event}}",\n  "data": "{{body}}"\n}'
   error.value = ''; notice.value = ''
 }
@@ -65,15 +62,16 @@ function select(item) {
   editId.value = item.id; metadataTemplateId.value = item.metadata_template_id || ''; name.value = item.name; description.value = item.description || ''; routeKey.value = item.token || ''
   destinationUrl.value = item.destination_url; destinationMethod.value = item.destination_method || 'POST'
   bodyMode.value = item.body_mode || 'original'; bodyTemplate.value = item.body_template_source || JSON.stringify(item.body_template ?? { message: '{{body.event}}', data: '{{body}}' }, null, 2)
-  conditions.value = (item.conditions || []).map(condition => ({ field: condition.field, value: JSON.stringify(condition.equals) }))
+  rules.value = item.rules ? JSON.parse(JSON.stringify(item.rules)) : migrateConditions(item.conditions || [])
   error.value = ''; notice.value = ''
   emit('edit-key')
 }
 async function save() {
   if (busy.value || !canWrite.value) return
+  if (ruleValidation(rules.value)) { error.value = ruleValidation(rules.value); return }
   busy.value = true; error.value = ''; notice.value = ''
   try {
-    const input = { metadata_template_id: metadataTemplateId.value, name: name.value, description: description.value, destination_url: destinationUrl.value, destination_method: destinationMethod.value, token:routeKey.value, body_mode: bodyMode.value, body_template: bodyMode.value === 'template' ? parseTemplate(bodyTemplate.value) : null, body_template_source: bodyMode.value === 'template' ? bodyTemplate.value : '', conditions: conditionValues.value }
+    const input = { metadata_template_id: metadataTemplateId.value, name: name.value, description: description.value, destination_url: destinationUrl.value, destination_method: destinationMethod.value, token:routeKey.value, body_mode: bodyMode.value, body_template: bodyMode.value === 'template' ? parseTemplate(bodyTemplate.value) : null, body_template_source: bodyMode.value === 'template' ? bodyTemplate.value : '', conditions: [], rules: rules.value }
     const item = await request(editId.value ? `/${editId.value}` : '', { method: editId.value ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
     select(item)
     notice.value = 'บันทึกแล้ว'
@@ -116,20 +114,16 @@ defineExpose({ reset })
             <div class="workflow-heading"><span class="workflow-number">2</span><div><h3>ตั้งชื่อ</h3><p>ตั้งชื่อให้จำได้ว่า webhook นี้รับข้อมูลอะไร</p></div></div>
             <div class="configuration-form"><label class="input-label">ชื่อ<input v-model="name" required maxlength="120" :disabled="busy" placeholder="เช่น Customer email" /></label><label class="input-label">คำอธิบาย<input v-model="description" maxlength="2000" :disabled="busy" placeholder="รายละเอียดเพิ่มเติม" /></label></div>
           </section>
-          <section class="workflow-step">
-            <h3>แม่แบบ Metadata ของ Webhook นี้</h3>
-            <label class="input-label">Metadata<select class="tester-select" v-model="metadataTemplateId" :disabled="busy"><option value="">ไม่ใช้แม่แบบ metadata</option><option v-for="item in metadataTemplates" :key="item.id" :value="item.id">{{ item.name }}</option><option v-if="metadataTemplateId && !selectedMetadataTemplate" :value="metadataTemplateId" disabled>แม่แบบเดิมถูกลบแล้ว กรุณาเลือกใหม่</option></select></label>
-            <p class="input-help">แม่แบบนี้ใช้แสดงตัวแปรและ Preview และเป็นตัวอย่างใน Tester ส่วน session จริงลงทะเบียนกับ token ของ Webhook นี้เสมอ</p>
-          </section>
-          <BodyMapper :metadata-template="selectedMetadataTemplate" v-slot="{ sampleBody, metadatas }" :token="routeKey" :endpoint-id="editId" :api-base="apiBase" v-model:template="bodyTemplate" v-model:mode="bodyMode" :destination-url="destinationUrl" :destination-method="destinationMethod" :conditions="conditionValues" :refresh-signal="refreshSignal" :active="active" @send-test="method => emit('test-key', { id: editId, name, token: routeKey, method, metadata_template_id: metadataTemplateId })">
+          <BodyMapper v-slot="{ sampleBody, metadatas, setMetadatas, receivedMetadatas, sampleSession, mappingBody, mappingMetadatas, applyRuleResult, setApplyRuleResult, setRuleResult }" :token="routeKey" :endpoint-id="editId" :api-base="apiBase" v-model:template="bodyTemplate" v-model:mode="bodyMode" :destination-url="destinationUrl" :destination-method="destinationMethod" :rules="rules" :refresh-signal="refreshSignal" :active="active" @send-test="method => emit('test-key', { id: editId, name, token: routeKey, method, metadata_template_id: metadataTemplateId })">
             <section class="workflow-step destination-step">
               <div class="workflow-heading"><span class="workflow-number">4</span><div><h3>ตั้งค่าขาออก</h3><p>กำหนดว่าจะส่งไปที่ไหน ใช้ method อะไร และส่ง body แบบใด</p></div></div>
               <div class="configuration-form">
                 <label class="input-label">Destination URL<input v-model="destinationUrl" type="url" required :disabled="busy" placeholder="https://example.com/events" /></label>
                 <label class="input-label">Method ขาออก<select v-model="destinationMethod" :disabled="busy"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></label>
                 <label class="input-label configuration-wide">Body ขาออก<select v-model="bodyMode" :disabled="busy"><option value="original">ส่ง body ที่ได้รับตามเดิม</option><option value="template">กำหนด JSON ขาออก / Map fields</option></select></label>
-                <JsonTemplateEditor v-if="bodyMode === 'template'" v-model="bodyTemplate" :sample="sampleBody" :metadatas="metadatas" :sources="endpoints" :context-key="editId" :disabled="busy" class="configuration-wide" />
-                <div class="configuration-wide"><div class="rule-heading"><span class="input-label">เงื่อนไขก่อนส่งต่อ (เว้นว่าง = ส่งทั้งหมด)</span><button type="button" class="button secondary" :disabled="busy || conditions.length >= 20" @click="conditions.push({ field: '', value: '' })">เพิ่มเงื่อนไข</button></div><div v-for="(condition,index) in conditions" :key="index" class="rule-row"><input v-model="condition.field" required aria-label="Field เงื่อนไข" placeholder="severity" /><span>เท่ากับ</span><input v-model="condition.value" aria-label="ค่าเงื่อนไข" placeholder="critical" /><button type="button" class="button secondary" @click="conditions.splice(index,1)">ลบ</button></div></div>
+                <AttachMetadata v-model:template-id="metadataTemplateId" :api-base="apiBase" :token="routeKey" :templates="metadataTemplates" :endpoints="endpoints" :received-metadatas="receivedMetadatas" :sample-session="sampleSession" :disabled="busy" @metadata="setMetadatas" />
+                <RuleBuilder v-model="rules" :api-base="apiBase" :sample-body="sampleBody" :metadatas="metadatas" :context-key="routeKey" :disabled="busy" :apply-result="applyRuleResult" @update:apply-result="setApplyRuleResult" @result="setRuleResult" class="configuration-wide" />
+                <JsonTemplateEditor v-if="bodyMode === 'template'" v-model="bodyTemplate" :sample="mappingBody" :metadatas="mappingMetadatas" :sources="endpoints" :context-key="editId" :disabled="busy" class="configuration-wide" />
               </div>
             </section>
           </BodyMapper>
