@@ -13,7 +13,7 @@ import { parseTemplate, templateDiagnostics, commentRanges } from '../lib/jsonTe
 import { theme } from '../lib/theme.js'
 import { parseMetadata, metadataDiagnostics } from '../lib/session.js'
 
-const props = defineProps({ modelValue: String, metadataOnly: Boolean, sample: String, metadatas: { type: String, default: '' }, disabled: Boolean, sources: { type: Array, default: () => [] }, contextKey: String })
+const props = defineProps({ modelValue: String, metadataOnly: Boolean, afterRule: Boolean, sample: String, metadatas: { type: String, default: '' }, disabled: Boolean, sources: { type: Array, default: () => [] }, contextKey: String })
 const emit = defineEmits(['update:modelValue'])
 const host = ref(null)
 const copied = ref('')
@@ -113,7 +113,7 @@ onUnmounted(() => { editor?.destroy(); clearTimeout(copyTimer) })
 <template>
   <div class="json-workspace" :class="{ 'metadata-json-workspace': metadataOnly }">
     <aside v-if="!metadataOnly" class="variable-panel" aria-label="ตัวแปรขาเข้า">
-      <div class="json-panel-heading"><strong>ตัวแปรขาเข้า</strong><span>คลิก reference เพื่อคัดลอก</span></div>
+      <div class="json-panel-heading"><strong>{{ afterRule ? 'ตัวแปรหลัง Rule' : 'ตัวแปรขาเข้า' }}</strong><span>คลิก reference เพื่อคัดลอก{{ afterRule ? ' · แสดงค่าที่เหลือหลังกรอง' : '' }}</span></div>
       <p v-if="!fields.length" class="variable-empty">{{ sampleError ? 'JSON ขาเข้าไม่ถูกต้อง ตรวจข้อมูลในขั้นที่ 3' : 'ทดสอบรับค่าหรือวาง JSON ในขั้นที่ 3 เพื่อดูตัวแปรและค่า' }}</p>
       <div v-else class="variable-list">
         <div v-for="field in fields" :key="field.reference" class="variable-row" :style="{ paddingLeft: `${12 + Math.min(field.depth, 8) * 12}px` }">

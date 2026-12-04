@@ -18,9 +18,8 @@ onUnmounted(()=>picker?.release(id))
 </script>
 <template>
   <div class="rule-operand" :class="{'rule-operand-active':picker?.active.value===id}" @focusin="activate" @pointerdown="activate">
-    <label class="input-label">{{ label }}<select class="tester-select" :value="modelValue?.kind || 'field'" :disabled="disabled" @change="changeKind"><option value="field">ตัวแปร</option><option value="literal">ค่าคงที่</option></select></label>
+    <label class="rule-operand-kind"><select :aria-label="'ชนิดค่า '+label" :value="modelValue?.kind || 'field'" :disabled="disabled" @change="changeKind"><option value="field">ตัวแปร</option><option value="literal">ค่าคงที่</option></select></label>
     <SearchSelect v-if="modelValue?.kind !== 'literal'" :options="options" :model-value="selected" :disabled="disabled" :label="'เลือกตัวแปร '+label" placeholder="เลือกตัวแปร หรือคลิกจากแถบซ้าย" @select="choose" />
     <RuleLiteralEditor v-else :model-value="modelValue.value" :disabled="disabled" @update:model-value="emit('update:modelValue',{kind:'literal',value:$event})" />
-    <button class="rule-pick-field" type="button" :disabled="disabled" @click="activate">รับค่าจากแถบซ้าย</button>
   </div>
 </template>

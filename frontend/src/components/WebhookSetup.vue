@@ -123,7 +123,7 @@ defineExpose({ reset })
                 <label class="input-label configuration-wide">Body ขาออก<select v-model="bodyMode" :disabled="busy"><option value="original">ส่ง body ที่ได้รับตามเดิม</option><option value="template">กำหนด JSON ขาออก / Map fields</option></select></label>
                 <AttachMetadata v-model:template-id="metadataTemplateId" :api-base="apiBase" :token="routeKey" :templates="metadataTemplates" :endpoints="endpoints" :received-metadatas="receivedMetadatas" :sample-session="sampleSession" :disabled="busy" @metadata="setMetadatas" />
                 <RuleBuilder v-model="rules" :api-base="apiBase" :sample-body="sampleBody" :metadatas="metadatas" :context-key="routeKey" :disabled="busy" :apply-result="applyRuleResult" @update:apply-result="setApplyRuleResult" @result="setRuleResult" class="configuration-wide" />
-                <JsonTemplateEditor v-if="bodyMode === 'template'" v-model="bodyTemplate" :sample="mappingBody" :metadatas="mappingMetadatas" :sources="endpoints" :context-key="editId" :disabled="busy" class="configuration-wide" />
+                <JsonTemplateEditor v-if="bodyMode === 'template'" v-model="bodyTemplate" :after-rule="applyRuleResult" :sample="mappingBody" :metadatas="mappingMetadatas" :sources="endpoints" :context-key="editId" :disabled="busy" class="configuration-wide" />
               </div>
             </section>
           </BodyMapper>

@@ -41,6 +41,54 @@ func TestRuleMembershipPassAndBlock(t *testing.T) {
 	}
 }
 
+func TestRuleArrayMembershipScopesOnlyLeftField(t *testing.T) {
+	for _, tc := range []struct{ op, action, want string }{
+		{"in", "pass", `["a","a"]`},
+		{"in", "block", `["b"]`},
+		{"not_in", "pass", `["b"]`},
+		{"not_in", "block", `["a","a"]`},
+	} {
+		t.Run(tc.op+tc.action, func(t *testing.T) {
+			condition := &RuleNode{Kind: "group", Operator: "and", Children: []*RuleNode{rc(tc.op, rf("body", "/ip"), rf("metadatas", "/blockip"))}}
+			rules := &RuleSet{Version: 1, Blocks: []RuleBlock{rb("ip", tc.action, RuleTarget{Kind: "request"}, condition)}}
+			body := []byte(`{"ip":["a","b","a"],"customer":"CAAT","nested":{"untouched":[1,2]}}`)
+			metadata := json.RawMessage(`{"blockip":["a"]}`)
+			result, err := evaluateRuleSet(context.Background(), rules, body, metadata, true)
+			want := `{"ip":` + tc.want + `,"customer":"CAAT","nested":{"untouched":[1,2]}}`
+			if err != nil || result.Status != "pass" || !reflect.DeepEqual(rjson(t, result.Body), rjson(t, want)) {
+				t.Fatal(result, err)
+			}
+			if result.Trace[0].InputCount != 3 || condition.Children[0].Left.Source != "body" || string(result.Metadatas) != string(metadata) {
+				t.Fatal("incorrect trace or mutated configuration/metadata", result)
+			}
+			trace := result.Trace[0].Items[0].Condition
+			if trace.Operator != "and" || len(trace.Children) != 1 || trace.Children[0].Left != "a" {
+				t.Fatal("trace must retain the editor condition structure", trace)
+			}
+			runtime, _, err := preparePayload(Endpoint{BodyMode: "original", Rules: rules}, body, "application/json", metadata)
+			if err != nil || string(runtime) != result.Body {
+				t.Fatal(string(runtime), err)
+			}
+		})
+	}
+}
+
+func TestRuleScopedMembershipEmptyAndMetadata(t *testing.T) {
+	rules := &RuleSet{Version: 1, Blocks: []RuleBlock{
+		rb("ip", "pass", RuleTarget{Kind: "request"}, rc("in", rf("body", "/ip"), rf("metadatas", "/blockip"))),
+		rb("metadata", "pass", RuleTarget{Kind: "request"}, rc("in", rf("metadatas", "/items"), rl(`["keep"]`))),
+	}}
+	for _, ip := range []string{`[]`, `["absent"]`} {
+		result, err := evaluateRuleSet(context.Background(), rules, []byte(`{"ip":`+ip+`,"customer":"CAAT"}`), json.RawMessage(`{"blockip":["a"],"items":["keep","remove"]}`), true)
+		if err != nil || result.Status != "pass" || !reflect.DeepEqual(rjson(t, result.Body), rjson(t, `{"ip":[],"customer":"CAAT"}`)) || result.Trace[1].Status != "continue" {
+			t.Fatal(result, err)
+		}
+		if !reflect.DeepEqual(rjson(t, string(result.Metadatas)), rjson(t, `{"blockip":["a"],"items":["keep"]}`)) {
+			t.Fatal(result)
+		}
+	}
+}
+
 func TestRulePipelineDoesNotResurrectItems(t *testing.T) {
 	target := RuleTarget{Kind: "array", Source: "body", Pointer: "/items"}
 	rules := &RuleSet{Version: 1, Blocks: []RuleBlock{

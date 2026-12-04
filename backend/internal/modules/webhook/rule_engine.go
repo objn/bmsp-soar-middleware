@@ -455,6 +455,38 @@ func replaceRuleArray(root any, pointer string, value []any) (any, error) {
 	}
 	return root, nil
 }
+
+// A direct membership rule on an array filters that field, rather than testing
+// whether the entire array is itself an entry in the right-hand list.
+func scopedMembership(block RuleBlock, e *ruleEvaluation) (RuleBlock, bool) {
+	if block.Target.Kind != "request" {
+		return block, false
+	}
+	node := block.Condition
+	var groups []*RuleNode
+	for node.Kind == "group" && len(node.Children) == 1 {
+		groups = append(groups, node)
+		node = node.Children[0]
+	}
+	if node.Kind != "comparison" || (node.Operator != "in" && node.Operator != "not_in") || node.Left.Kind != "field" {
+		return block, false
+	}
+	value, exists := e.operand(node.Left)
+	if _, array := value.([]any); !exists || !array {
+		return block, false
+	}
+	block.Target = RuleTarget{Kind: "array", Source: node.Left.Source, Pointer: node.Left.Pointer}
+	condition := *node
+	condition.Left = &RuleOperand{Kind: "field", Source: "item"}
+	block.Condition = &condition
+	for index := len(groups) - 1; index >= 0; index-- {
+		group := *groups[index]
+		group.Children = []*RuleNode{block.Condition}
+		block.Condition = &group
+	}
+	return block, true
+}
+
 func evaluateRuleSet(ctx context.Context, rules *RuleSet, body []byte, metadata json.RawMessage, debug bool) (result RuleResult, err error) {
 	result = RuleResult{Status: "pass", Body: string(body), Metadatas: metadata, Trace: []RuleTrace{}}
 	if len(result.Metadatas) == 0 {
@@ -496,6 +528,7 @@ func evaluateRuleSet(ctx context.Context, rules *RuleSet, body []byte, metadata 
 			}
 			continue
 		}
+		block, scoped := scopedMembership(block, e)
 		var input any = e.body
 		if block.Target.Kind == "array" {
 			root := e.body
@@ -566,7 +599,7 @@ func evaluateRuleSet(ctx context.Context, rules *RuleSet, body []byte, metadata 
 						metadataChanged = true
 					}
 				}
-				if err == nil && len(kept) == 0 {
+				if err == nil && len(kept) == 0 && !scoped {
 					result.Status = "skipped"
 					trace.Status = "skipped"
 					trace.Reason = "target array has no remaining items"

@@ -82,7 +82,17 @@
 .rule-condition-group legend { display:flex; align-items:center; gap:8px; }
 .rule-condition-group legend select { width:auto; max-width:100%; }
 .rule-condition-child { margin-bottom:12px; }
-.rule-comparison { display:grid; grid-template-columns:minmax(0,1fr) minmax(110px,.65fr) minmax(0,1fr); gap:10px; margin-bottom:8px; align-items:start; }
+.rule-comparison { display:grid; grid-template-columns:minmax(180px,1fr) 150px minmax(180px,1fr); gap:8px; margin-bottom:8px; align-items:start; }
+.rule-sentence { display:flex; gap:10px; align-items:flex-start; padding:12px; margin-top:12px; border:1px solid var(--border); border-radius:8px; }
+.rule-sentence > :first-child { flex:1; min-width:0; }
+.rule-action { flex:0 0 90px; }
+.rule-operator { padding-top:8px; }
+.rule-operand-kind { display:block; margin-bottom:8px; }
+.rule-operand-kind select { width:auto; padding:0; border:0; background:transparent; color:var(--text-muted); font-size:12px; }
+.rule-extra-conditions { font-size:12px; margin-top:8px; }
+.rule-extra-conditions summary, .rule-target-options summary { cursor:pointer; color:var(--text-muted); }
+.rule-target-options { margin-top:12px; font-size:12px; }
+.rule-target-options[open] { display:grid; gap:10px; }
 .rule-operand { min-width:0; padding:8px; border:1px solid transparent; border-radius:6px; }
 .rule-operand-active { border-color:#e62950; background:#e6295008; }
 .rule-pick-field { border:0; background:transparent; color:inherit; cursor:pointer; text-decoration:underline; font-size:11px; padding:8px 0; }
@@ -100,6 +110,7 @@
 .rule-flow .rule-flow-current { border-color:#e62950; background:#e629501a; }
 .rule-step-active { box-shadow:0 0 0 2px #e62950; }
 .rule-preview-toggle { margin-top:16px; cursor:pointer; }
-@media (max-width:1200px) { .rule-comparison { grid-template-columns:1fr; } }
+@media (max-width:1200px) { .rule-workspace { grid-template-columns:1fr; } .rule-workspace .variable-panel { max-height:220px; } }
+@media (max-width:650px) { .rule-sentence { overflow-x:auto; } .rule-sentence > :first-child { min-width:530px; } }
 @media (max-width:800px) { .rule-workspace { grid-template-columns:1fr; } .rule-workspace .variable-panel { max-height:260px; } .rule-block-target, .rule-debug-values { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { .rule-block { transition:none; } }

@@ -21,7 +21,9 @@ function fieldsFor(block) {
   for(const sample of Array.isArray(values) && values.length ? values.slice(0,10) : [undefined]) for(const field of ruleFields(body.value,metadata.value,sample)) if(!merged.has(field.id)) merged.set(field.id,field)
   return [...merged.values()]
 }
-const displayedFields=computed(()=>fieldsFor(currentBlock.value))
+const displayedFields=computed(()=>props.applyResult && debug.value
+  ? ruleFields(readRuleSample(debug.value.body),debug.value.metadatas).filter(field=>field.source!=='item')
+  : fieldsFor(currentBlock.value))
 const remaining=computed(()=>100-blocks.value.reduce((sum,block)=>sum+countComparisons(block.condition),0))
 const validation=computed(()=>ruleValidation(props.modelValue || emptyRuleSet()))
 const debug=ref(null), busy=ref(false), error=ref(''), playing=ref(false), step=ref(-1), dragging=ref('')
@@ -80,9 +82,9 @@ onUnmounted(()=>{++generation;controller?.abort();clearTimeout(debounce);stop()}
 
 <template>
   <section class="rule-builder configuration-wide" aria-label="Rule Builder">
-    <div class="rule-heading"><div><h3>Rule</h3><p class="input-help">ทำงานจากบนลงล่าง Pass เก็บที่ตรง · Block ตัดที่ตรง · array ว่างหยุดส่ง</p></div><button class="button secondary" type="button" :disabled="disabled || blocks.length>=20 || remaining<=0" @click="add">Rule</button></div>
+    <div class="rule-heading"><div><h3>Rule</h3><p class="input-help">ต่อบล็อกจากซ้ายไปขวา · Pass เก็บค่าที่ตรง · Block ตัดค่าที่ตรง · ฟิลด์อื่นส่งผ่านตามเดิม</p></div><button class="button secondary" type="button" :disabled="disabled || blocks.length>=20 || remaining<=0" @click="add">เพิ่ม Rule</button></div>
     <div class="json-workspace rule-workspace">
-      <aside class="variable-panel" aria-label="ตัวแปรสำหรับ Rule"><div class="json-panel-heading"><strong>ตัวแปรขาเข้า</strong><span>เลือกฝั่งใน Rule แล้วคลิกตัวแปร</span></div><p v-if="fieldNotice" class="input-help">{{ fieldNotice }}</p><p v-if="!displayedFields.length" class="variable-empty">รับ JSON หรือเลือก Attach metadata เพื่อดูตัวอย่าง</p>
+      <aside class="variable-panel" aria-label="ตัวแปรสำหรับ Rule"><div class="json-panel-heading"><strong>{{ applyResult && debug ? 'ตัวแปรหลัง Rule' : 'ตัวแปรขาเข้า' }}</strong><span>เลือกฝั่งใน Rule แล้วคลิกตัวแปร</span></div><p v-if="fieldNotice" class="input-help">{{ fieldNotice }}</p><p v-if="!displayedFields.length" class="variable-empty">รับ JSON หรือเลือก Attach metadata เพื่อดูตัวอย่าง</p>
         <div class="variable-list"><div v-for="field in displayedFields" :key="field.id" class="variable-row" :style="{paddingLeft:`${12+Math.min(field.depth || 0,8)*12}px`}"><button class="variable-reference" type="button" :disabled="disabled" @click="chooseField(field)">{{ field.name }}</button><code class="variable-value">{{ field.description }}</code></div></div>
       </aside>
       <div class="rule-block-list">
@@ -90,9 +92,15 @@ onUnmounted(()=>{++generation;controller?.abort();clearTimeout(debounce);stop()}
         <article v-for="(block,index) in blocks" :key="block.id" class="rule-block" :class="{'rule-step-active':debug?.trace?.[step]?.id===block.id,'rule-block-disabled':block.enabled===false}" @focusin="activeBlock=block.id" @pointerdown="activeBlock=block.id" @dragover.prevent @drop.prevent="drop(index)">
           <div class="rule-block-heading"><button type="button" class="button secondary rule-drag" :draggable="!disabled" :disabled="disabled" aria-label="ลากจัดลำดับ Rule" @dragstart="dragging=block.id; $event.dataTransfer.setData('text/plain',block.id)" @dragend="dragging=''">⠿</button><strong>Rule {{ index+1 }}</strong><input :value="block.name" maxlength="120" :disabled="disabled" placeholder="ชื่อ Rule" @input="change(index,{name:$event.target.value})" /><label class="rule-enable"><input type="checkbox" :checked="block.enabled!==false" :disabled="disabled" @change="change(index,{enabled:$event.target.checked})" />เปิด</label></div>
           <div class="configuration-actions"><button class="button secondary" type="button" :disabled="disabled || index===0" @click="move(index,index-1)">ขึ้น</button><button class="button secondary" type="button" :disabled="disabled || index===blocks.length-1" @click="move(index,index+1)">ลง</button><button class="button secondary" type="button" :disabled="disabled" @click="update(blocks.filter((_,i)=>i!==index))">ลบ Rule</button></div>
-          <div class="rule-block-target"><label class="input-label">ทำกับ<select class="tester-select" :value="block.target.kind" :disabled="disabled" @change="targetKind(index,$event)"><option value="request">ทั้งคำขอ</option><option value="array">แต่ละรายการใน array</option></select></label><label class="input-label">ผลของ Rule<select class="tester-select" :value="block.action" :disabled="disabled" @change="change(index,{action:$event.target.value})"><option value="pass">Pass — ต้องตรงจึงไปต่อ</option><option value="block">Block — ตัดที่ตรงออก</option></select></label></div>
+          <details class="rule-target-options"><summary>ขอบเขตขั้นสูง · {{ block.target.kind==='array' ? 'กรอง array ที่เลือก' : 'อัตโนมัติจากตัวแปร' }}</summary>
+          <label class="input-label">ทำกับ<select class="tester-select" :value="block.target.kind" :disabled="disabled" @change="targetKind(index,$event)"><option value="request">อัตโนมัติ — in / not in กรอง array ฝั่งซ้าย</option><option value="array">เลือก array และใช้ตัวแปร item</option></select></label>
           <SearchSelect v-if="block.target.kind==='array'" :options="arrayOptions(block)" :model-value="JSON.stringify([block.target.source,block.target.pointer])" :disabled="disabled" label="Array ที่ Rule จะกรอง" placeholder="เลือก array จาก body หรือ metadatas" @select="change(index,{target:{kind:'array',source:$event.source,pointer:$event.pointer}})" />
-          <RuleConditionEditor :model-value="block.condition" :fields="fieldsFor(block)" :item-scope="block.target.kind==='array'" :disabled="disabled" :remaining="remaining" @update:model-value="change(index,{condition:$event})" />
+          </details>
+          <div class="rule-sentence">
+            <RuleConditionEditor :model-value="block.condition" :fields="fieldsFor(block)" :item-scope="block.target.kind==='array'" :disabled="disabled" :remaining="remaining" @update:model-value="change(index,{condition:$event})" />
+            <label class="rule-action input-label">will<select class="tester-select" :value="block.action" :disabled="disabled" @change="change(index,{action:$event.target.value})"><option value="pass">Pass</option><option value="block">Block</option></select></label>
+          </div>
+          <p class="input-help">in / not in บน array กรองเฉพาะค่าฝั่งซ้าย ฟิลด์อื่นคงเดิม · เงื่อนไขค่าเดี่ยวหรือหลายข้อใช้ตัดสินทั้งคำขอ · ขอบเขต array ขั้นสูงหยุดส่งเมื่อไม่เหลือรายการ</p>
           <details v-if="traceFor(block.id)" class="rule-step-debug" :open="debug?.trace?.[step]?.id===block.id"><summary>{{ stepName(traceFor(block.id).status) }} · เข้า {{ traceFor(block.id).input_count }} → เหลือ {{ traceFor(block.id).output_count }} · ตรง {{ traceFor(block.id).matched_count }} · ตัด {{ traceFor(block.id).removed_count }}</summary><p>{{ traceFor(block.id).reason }}</p><div class="rule-debug-values"><div><strong>ก่อน Rule</strong><pre>{{ JSON.stringify(traceFor(block.id).input,null,2) }}</pre></div><div><strong>หลัง Rule</strong><pre>{{ JSON.stringify(traceFor(block.id).output,null,2) }}</pre></div></div><details v-for="item in traceFor(block.id).items" :key="item.index"><summary>{{ item.index<0 ? 'คำขอทั้งหมด' : 'รายการ '+item.index }} · {{ item.matched ? 'ตรงเงื่อนไข' : 'ไม่ตรง' }} → {{ item.kept ? 'เก็บ / ไปต่อ' : 'ตัดออก / หยุด' }}</summary><RuleTraceView :trace="item.condition" :condition="block.condition" /></details><p v-if="traceFor(block.id).truncated" class="input-help">แสดงตัวอย่างบางส่วน ดูจำนวนรวมจากสรุปด้านบน</p></details>
         </article>
       </div>
