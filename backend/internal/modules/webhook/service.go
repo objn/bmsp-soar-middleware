@@ -83,6 +83,9 @@ func (s *Service) Create(ctx context.Context, input CreateRequest) (Endpoint, er
 	if !validDestination(input.Name, input.DestinationURL) || !validToken(input.Token) || input.DestinationMethod == "" || utf8.RuneCountInString(input.Description) > 2000 {
 		return Endpoint{}, ErrInvalid
 	}
+	if err := s.guardToken(ctx, input.Token); err != nil {
+		return Endpoint{}, err
+	}
 	item, err := s.store.Create(ctx, input, input.Token)
 	if err == nil {
 		if state, captureErr := s.CaptureState(input.Token); captureErr == nil && state.Sample != nil {
@@ -104,6 +107,11 @@ func (s *Service) Update(ctx context.Context, id string, input UpdateRequest) (E
 	}
 	if input.Token != "" && !validToken(input.Token) {
 		return Endpoint{}, ErrInvalid
+	}
+	if input.Token != "" {
+		if err := s.guardToken(ctx, input.Token); err != nil {
+			return Endpoint{}, err
+		}
 	}
 	input.Name = strings.TrimSpace(input.Name)
 	input.DestinationURL = strings.TrimSpace(input.DestinationURL)

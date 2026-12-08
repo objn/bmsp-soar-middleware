@@ -150,7 +150,7 @@ func TestAuthenticationAndRBAC(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.Copy(io.Discard, r.Body); w.WriteHeader(202) }))
 	defer target.Close()
 	route := map[string]any{"name": "RBAC fixture", "destination_url": target.URL, "body_mode": "original", "destination_method": "POST", "token": strings.Repeat("a", 32)}
-	w = request("POST", "/api/v1/webhook-endpoints", payload(t, route), cookie)
+	w = request("POST", "/api/v1/webhook-endpoints", payload(t, route), cookies["developer"])
 	status(t, w, 201)
 	var endpoint webhook.Endpoint
 	json.Unmarshal(w.Body.Bytes(), &endpoint)

@@ -14,17 +14,17 @@
 
 | ความสามารถ | Admin | Developer | User | Visitor |
 | --- | --- | --- | --- | --- |
-| ดู Webhook/config/sample ทั้งหมด | ✓ | ✓ | ✓ | ✓ |
+| ดู Webhook/config/sample ภายใน Customer | ✓ | ✓ | ✓ | ✓ |
 | สร้าง/แก้ไข Webhook | ✓ | ✓ | ✓ | — |
 | ลบ Webhook | ✓ | ✓ | — | — |
 | Preview/ทดสอบ/รอรับตัวอย่าง | ✓ | ✓ | ✓ | — |
-| เข้า User Management / ดูผู้ใช้ทั้งหมด | ✓ | ✓ | — | — |
+| เข้า User Management / ดูผู้ใช้ใน Customer | ✓ | ✓ | — | — |
 | สร้างผู้ใช้ | ทุก Role | Role User เท่านั้น | — | — |
 | แก้ไข/ลบผู้ใช้ | ✓ | เฉพาะบัญชีที่ไม่ใช่ Admin | — | — |
 | กำหนด/เปลี่ยน Role | ✓ | — | — | — |
 | แก้ชื่อ/Password ผ่าน Profile ตัวเอง | ✓ | ✓ | ✓ | ✓ |
 
-Developer เปลี่ยน Role ของใครไม่ได้ รวมตัวเอง และแก้ชื่อ Email Password หรือลบบัญชี Admin ไม่ได้ Admin จัดการผู้ใช้ทั้งหมดได้ แต่ไม่มีใครดู Password หรือ password hash ผ่าน API ได้ ระบบป้องกันการลบตัวเอง และป้องกันการลบ/ลดสิทธิ์ Admin คนสุดท้าย
+Developer เปลี่ยน Role ของใครไม่ได้ รวมตัวเอง และแก้ชื่อ Email Password หรือลบบัญชี Admin ไม่ได้ Admin จัดการผู้ใช้ภายใน Customer ของตัวเองได้ กลุ่มพิเศษ BMSP Admin เห็นทุก Customer ตาม Role แต่การเพิ่ม/ย้ายสมาชิกเข้ากลุ่มพิเศษต้องใช้สมาชิก BMSP Admin ที่มี Role Admin เท่านั้น ผู้ใช้ใหม่ที่ไม่ระบุ Customer จะอยู่กลุ่มของผู้สร้าง (ถ้าผู้สร้างเป็น BMSP Admin จะใช้ Default Customer หรือขอบเขต Customer ที่เลือก) ไม่มีใครดู Password หรือ password hash ผ่าน API ได้ ระบบป้องกันการลบตัวเองและการลบ/ลดสิทธิ์/ย้าย Admin คนสุดท้ายออกจากกลุ่ม BMSP Admin ดูรายละเอียด Customer และ Raw Files ใน README
 
 Sidebar แสดง **User Management** (`/#/users`) เฉพาะ Admin/Developer ชื่อผู้ใช้ด้านล่างเป็นปุ่มเปิด **Profile Modal** แสดง Email/Role แบบอ่านอย่างเดียวและแก้ชื่อ/Password ของตัวเอง การเปลี่ยน Password ผ่าน Profile ต้องยืนยัน Password ปัจจุบัน การแก้ Email และ Role ใช้ User Management ตามสิทธิ์
 

@@ -6,13 +6,19 @@ import SessionManagement from './components/SessionManagement.vue'
 import MetadataTemplates from './components/MetadataTemplates.vue'
 import LoginView from './components/LoginView.vue'
 import UserManagement from './components/UserManagement.vue'
+import RawFiles from './components/RawFiles.vue'
+import CustomerManagement from './components/CustomerManagement.vue'
 import AccountModal from './components/AccountModal.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
-import { apiFetch as fetch, apiJSON, can } from './lib/api.js'
+import { apiFetch as fetch, apiJSON, can, setCustomerScope } from './lib/api.js'
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 const prefixDomain = import.meta.env.PREFIX_DOMAIN || ''
 const sessionUser = ref(null), authChecking = ref(true), setupRequired = ref(false), authError = ref(''), showProfile = ref(false), loggingOut = ref(false)
 const setupAuthorized = ref(false)
+const customerScope = ref(''), customers = ref([])
+const globalMember = computed(() => sessionUser.value?.customer_id === '00000000-0000-4000-8000-000000000001')
+async function loadCustomers() { if (!globalMember.value) return; try { customers.value = await apiJSON(apiBase, '/customers'); if (customerScope.value && !customers.value.some(c => c.id === customerScope.value)) { customerScope.value = ''; changeCustomer() } } catch (cause) { authError.value = cause.message } }
+function changeCustomer() { setCustomerScope(customerScope.value); token.value = ''; selectedName.value = ''; testMetadataTemplateId.value = ''; refreshSignal.value++; loadCustomers() }
 const canWrite = computed(() => can(sessionUser.value?.role, 'write'))
 const canTest = computed(() => can(sessionUser.value?.role, 'test'))
 const canUsers = computed(() => can(sessionUser.value?.role, 'users'))
@@ -26,15 +32,15 @@ const checking = ref(false)
 const setupForm = ref(null)
 const healthLabel = computed(() => ({ unchecked: 'ยังไม่ได้ตรวจสอบ', online: 'พร้อมใช้งาน', offline: 'เชื่อมต่อไม่ได้' })[health.value])
 const activePage = ref('management')
-const pageTitle = computed(() => ({ create: 'Webhook Create', management: 'Webhook Managment', test: 'Webhook Tester', sessions: 'Session Management', metadata: 'Metadata Templates', users: 'User Management' })[activePage.value])
-const pageDescription = computed(() => ({ create: 'สร้าง token ตั้งค่าปลายทาง และกำหนด body ที่ส่งต่อ', management: 'จัดการรายการ Webhook สร้าง แก้ไข ลบ และเปิดทดสอบ', test: 'กำหนด method, query parameters และ body เพื่อทดสอบ webhook', metadata: 'สร้างและจัดการ Metadata Template สำหรับ Webhook', sessions: 'ค้นหา ตรวจสอบ และจัดการ Session ที่ Register กับ Webhook token', users: 'จัดการบัญชีผู้ใช้และสิทธิ์การใช้งาน' })[activePage.value])
+const pageTitle = computed(() => ({ create: 'Webhook Create', management: 'Webhook Managment', test: 'Webhook Tester', sessions: 'Session Management', metadata: 'Metadata Templates', users: 'User Management', rawFiles: 'Raw Files', customers: 'Customer Management' })[activePage.value])
+const pageDescription = computed(() => ({ rawFiles: 'จัดการไฟล์ข้อความและ token สำหรับ API', customers: 'จัดกลุ่มผู้ใช้และสิทธิ์เข้าถึงข้อมูลแยกตาม Customer', create: 'สร้าง token ตั้งค่าปลายทาง และกำหนด body ที่ส่งต่อ', management: 'จัดการรายการ Webhook สร้าง แก้ไข ลบ และเปิดทดสอบ', test: 'กำหนด method, query parameters และ body เพื่อทดสอบ webhook', metadata: 'สร้างและจัดการ Metadata Template สำหรับ Webhook', sessions: 'ค้นหา ตรวจสอบ และจัดการ Session ที่ Register กับ Webhook token', users: 'จัดการบัญชีผู้ใช้และสิทธิ์การใช้งาน' })[activePage.value])
 function enforcePage() {
   if (!sessionUser.value) return
   if ((activePage.value === 'create' && !canWrite.value) || (activePage.value === 'test' && !canTest.value) || (activePage.value === 'users' && !canUsers.value)) { activePage.value = 'management'; window.location.hash = '/webhooks' }
 }
 function syncPage() {
   const [path, query] = window.location.hash.slice(1).split('?')
-  activePage.value = path === '/metadata-templates' ? 'metadata' : path === '/sessions' ? 'sessions' : path === '/test' ? 'test' : path === '/users' ? 'users' : ['/create', '/settings'].includes(path) ? 'create' : 'management'
+  activePage.value = path === '/raw-files' ? 'rawFiles' : path === '/customers' ? 'customers' : path === '/metadata-templates' ? 'metadata' : path === '/sessions' ? 'sessions' : path === '/test' ? 'test' : path === '/users' ? 'users' : ['/create', '/settings'].includes(path) ? 'create' : 'management'
   if (path === '/test' && query) {
     const params = new URLSearchParams(query)
     token.value = params.get('token') || ''
@@ -54,7 +60,7 @@ function testKey(item) {
   window.open(url.href, '_blank', 'noopener,noreferrer')
 }
 function authenticated(user) { sessionUser.value = user; setupRequired.value = false; authChecking.value = false; authError.value = ''; syncPage(); checkHealth() }
-function expired() { sessionUser.value = null; showProfile.value = false }
+function expired() { sessionUser.value = null; showProfile.value = false; customerScope.value = ''; setCustomerScope(); customers.value = [] }
 async function boot() {
   authChecking.value = true; authError.value = ''
   try { authenticated(await apiJSON(apiBase, '/auth/me')) }
@@ -74,6 +80,7 @@ async function logout() {
 }
 function profileSaved(user) { sessionUser.value = user; showProfile.value = false }
 watch(() => sessionUser.value?.role, enforcePage)
+watch(() => sessionUser.value?.customer_id, () => { customerScope.value = ''; setCustomerScope(); customers.value = []; loadCustomers() })
 async function checkHealth() {
   if (checking.value) return
   checking.value = true
@@ -97,19 +104,22 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
   <ThemeToggle />
   <div v-if="authChecking" class="auth-loading" role="status">กำลังตรวจสอบการเข้าสู่ระบบ…</div>
   <LoginView v-else-if="!sessionUser" :api-base="apiBase" :setup-required="setupRequired" :setup-authorized="setupAuthorized" :error="authError" @authenticated="authenticated" @refresh="boot" @verified="setupAuthorized = true" @setup-expired="setupAuthorized = false" />
-  <div v-else class="app-shell">
+  <div v-else :key="sessionUser.id + sessionUser.customer_id + sessionUser.role + customerScope" class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="#/webhooks"><span class="brand-mark">B</span><span>BMSP<span class="brand-sub">SOAR MIDDLEWARE</span></span></a>
       <div class="workspace-label">WORKSPACE</div>
+      <label v-if="globalMember" class="workspace-customer">Customer<select v-model="customerScope" @change="changeCustomer"><option value="">ทุก Customer</option><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}</option></select></label>
       <a v-if="canWrite" class="nav-item" :class="{ active: activePage === 'create' }" href="#/create" :aria-current="activePage === 'create' ? 'page' : undefined" @click.prevent="createWebhook">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg>
         Webhook Create
       </a>
       <a class="nav-item" :class="{ active: activePage === 'management' }" href="#/webhooks" :aria-current="activePage === 'management' ? 'page' : undefined"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>Webhook Managment</a>
       <a v-if="canTest" class="nav-item" :class="{ active: activePage === 'test' }" href="#/test" :aria-current="activePage === 'test' ? 'page' : undefined"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6m-5 0v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8"/></svg>Webhook Tester</a>
-      <a v-if="canUsers" class="nav-item" :class="{ active: activePage === 'users' }" href="#/users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3"/></svg>User Management</a>
       <a class="nav-item" :class="{ active: activePage === 'sessions' }" href="#/sessions" :aria-current="activePage === 'sessions' ? 'page' : undefined"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h4M7 17h7"/></svg>Session Management</a>
       <a class="nav-item" :class="{ active: activePage === 'metadata' }" href="#/metadata-templates" :aria-current="activePage === 'metadata' ? 'page' : undefined"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M7 3H4v18h3m10-18h3v18h-3M10 8h4m-4 4h4m-4 4h4"/></svg>Metadata Templates</a>
+      <a class="nav-item" :class="{ active: activePage === 'rawFiles' }" href="#/raw-files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 3H5v18h14V8zM14 3v6h5M8 13h8m-8 4h8"/></svg>Raw Files</a>
+      <a class="nav-item" :class="{ active: activePage === 'customers' }" href="#/customers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 21V7h12v14M7 7V3h14v18M6 11h6m-6 4h6m5-8h1m-1 4h1m-1 4h1M9 18v3"/></svg>Customer Management</a>
+      <a v-if="canUsers" class="nav-item admin-nav" :class="{ active: activePage === 'users' }" href="#/users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3"/></svg>User Management</a>
       <div class="sidebar-note"><span class="note-line"></span><p>Connect. Receive. Automate.</p><span>พื้นที่เริ่มต้นสำหรับการเชื่อมต่อระบบ</span></div>
       <div class="sidebar-footer account-footer"><button class="profile-trigger" type="button" @click="showProfile = true"><span class="avatar">{{ sessionUser.name.slice(0,2).toUpperCase() }}</span><span>{{ sessionUser.name }}<small>{{ sessionUser.role }} · Profile</small></span></button><button class="logout-button" type="button" :disabled="loggingOut" @click="logout">{{ loggingOut ? 'กำลังออก…' : 'ออกจากระบบ' }}</button></div>
     </aside>
@@ -132,6 +142,8 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
         <MetadataTemplates v-if="activePage === 'metadata'" :api-base="apiBase" :user-role="sessionUser.role" />
         <SessionManagement v-if="activePage === 'sessions'" :api-base="apiBase" :user-role="sessionUser.role" />
         <UserManagement v-if="activePage === 'users' && canUsers" :api-base="apiBase" :current-user="sessionUser" @updated-self="sessionUser = $event" />
+        <RawFiles v-if="activePage === 'rawFiles'" :api-base="apiBase" :user-role="sessionUser.role" />
+        <CustomerManagement v-if="activePage === 'customers'" :api-base="apiBase" :current-user="sessionUser" @updated-self="sessionUser = $event" @changed="loadCustomers" />
         <footer class="page-footer"><span>BMSP SOAR Middleware</span><span>Integration starts here.</span></footer>
       </main>
     </div>

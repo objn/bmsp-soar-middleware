@@ -1,4 +1,5 @@
 <script setup>
+import { apiFetch } from '../lib/api.js'
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { apiJSON } from '../lib/api.js'
 import { parseMetadata, metadataDiagnostics } from '../lib/session.js'
@@ -34,7 +35,7 @@ async function submit() {
   busy.value = true
   const requestGeneration=generation, ownerToken=token.value.trim(), started=performance.now()
   try {
-    const response=await globalThis.fetch(`${props.apiBase}/webhook/sessions?${new URLSearchParams({token:ownerToken})}`, { method:'POST', headers:{'Content-Type':'application/json',Accept:'application/json'}, body:JSON.stringify(payload.value), signal:AbortSignal.timeout(15000) })
+    const response=await apiFetch(`${props.apiBase}/webhook/sessions?${new URLSearchParams({token:ownerToken})}`, { method:'POST', headers:{'Content-Type':'application/json',Accept:'application/json'}, body:JSON.stringify(payload.value), signal:AbortSignal.timeout(15000) })
     const text=await response.text(); let data=null, body=text
     try { data=JSON.parse(text); body=JSON.stringify(data,null,2) } catch { /* Preserve raw responses. */ }
     if (requestGeneration!==generation) return

@@ -116,3 +116,11 @@
 @media (max-width:650px) { .rule-sentence { overflow-x:auto; } .rule-sentence > :first-child { min-width:530px; } }
 @media (max-width:800px) { .rule-workspace { grid-template-columns:1fr; } .rule-workspace .variable-panel { max-height:260px; } .rule-block-target, .rule-debug-values { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { .rule-block { transition:none; } }
+.resource-editor { margin-top:24px; }
+.resource-form { padding:24px; display:grid; gap:18px; }
+.resource-form .input-label { display:grid; gap:8px; }
+.raw-content { font-family:monospace; resize:vertical; }
+.raw-example { padding:16px; border:1px solid var(--border); border-radius:8px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; }
+.sidebar .admin-nav { margin-top:18px; padding-top:14px; border-top:1px solid var(--border); }
+.workspace-customer { display:grid; gap:8px; padding:0 12px 18px; font-size:12px; color:var(--text-muted); }
+.workspace-customer select { width:100%; min-width:0; }

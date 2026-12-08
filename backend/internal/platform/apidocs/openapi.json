@@ -3,7 +3,7 @@
   "info": {
     "title": "BMSP SOAR Middleware API",
     "version": "0.1.0",
-    "description": "Webhook routes require a destination when saved. The frontend prepares a token immediately. Use receive-test sessions to capture the next incoming JSON before saving, map output fields, then save the complete route."
+    "description": "Webhook routes require a destination when saved. The frontend prepares a token immediately. Use receive-test sessions to capture the next incoming JSON before saving, map output fields, then save the complete route. Management APIs enforce Customer boundaries in addition to Role permissions. Only BMSP Admin members see all customers. Only BMSP Admin members with Admin role can assign special-group membership."
   },
   "servers": [
     {
@@ -30,11 +30,19 @@
     },
     {
       "name": "User management",
-      "description": "Admin manages all accounts and roles. Developer can view all users, create User accounts, and edit/delete non-Admin accounts without changing roles."
+      "description": "Admin and Developer operate within their Customer. BMSP Admin members have global visibility; special-group membership changes require both BMSP membership and Admin role."
     },
     {
       "name": "Webhook sessions",
       "description": "UUID sessions and advisory metadata templates; separate from login sessions."
+    },
+    {
+      "name": "Customers",
+      "description": "Customer groups and membership boundaries."
+    },
+    {
+      "name": "Raw Files",
+      "description": "UTF-8 text files, maximum 1 MiB per file. Per-file SHA-256 credentials for external access."
     }
   ],
   "paths": {
@@ -441,7 +449,19 @@
             "CookieAuth": []
           }
         ],
-        "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
+        "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -524,6 +544,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -623,6 +653,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ]
       },
@@ -690,6 +730,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -751,7 +801,19 @@
             "CookieAuth": []
           }
         ],
-        "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
+        "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ]
       }
     },
     "/api/v1/webhook-endpoints/{id}/preview": {
@@ -838,6 +900,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -916,6 +988,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -974,6 +1056,16 @@
           },
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ],
         "security": [
@@ -1014,7 +1106,19 @@
             "CookieAuth": []
           }
         ],
-        "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
+        "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -1041,6 +1145,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -1374,7 +1488,19 @@
           "503": {
             "description": "Database unavailable"
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -1426,6 +1552,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ]
       }
@@ -1492,6 +1628,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ]
       },
@@ -1528,6 +1674,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ]
       }
@@ -1792,6 +1948,16 @@
               "type": "string"
             },
             "description": "Filter by saved token, or an active draft capture token. Omit to include orphaned records from deleted/rotated tokens."
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ]
       },
@@ -1876,7 +2042,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ]
       }
     },
     "/api/v1/webhook-sessions/{id}": {
@@ -1973,6 +2151,16 @@
               "type": "string"
             },
             "description": "Filter by saved token, or an active draft capture token. Omit to include orphaned records from deleted/rotated tokens."
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ]
       },
@@ -2050,6 +2238,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ]
       },
@@ -2073,6 +2271,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ],
         "requestBody": {
@@ -2228,7 +2436,18 @@
             }
           }
         },
-        "parameters": []
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -2311,7 +2530,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ]
       }
     },
     "/api/v1/session-templates/{id}": {
@@ -2396,6 +2627,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ],
         "requestBody": {
@@ -2483,6 +2724,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
           }
         ]
       }
@@ -2562,6 +2813,863 @@
                 }
               }
             }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ]
+      }
+    },
+    "/api/v1/raw-files": {
+      "get": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "List customer files (content omitted)",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RawFile"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Create a file; write permission required",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawFileInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/raw-files/{id}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Read file and credential",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Delete file; delete permission required",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Replace content",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawFileInput"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Replace content",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawFileInput"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Append content",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawFileInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/raw-files/{name}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Exact case-sensitive filename, URL encoded."
+        }
+      ],
+      "get": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Read raw file",
+        "security": [
+          {
+            "RawFileAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credential or filename"
+          },
+          "413": {
+            "description": "File exceeds 1 MiB"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Replace file content",
+        "security": [
+          {
+            "RawFileAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Invalid credential or filename"
+          },
+          "413": {
+            "description": "File exceeds 1 MiB"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Replace file content",
+        "security": [
+          {
+            "RawFileAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Invalid credential or filename"
+          },
+          "413": {
+            "description": "File exceeds 1 MiB"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Atomically append bytes without inserting a newline",
+        "security": [
+          {
+            "RawFileAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Invalid credential or filename"
+          },
+          "413": {
+            "description": "File exceeds 1 MiB"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/customers": {
+      "get": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "List visible customer groups",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Customer"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Create customer (BMSP Admin with Admin role)",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{id}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Rename customer; Admin role required, special group is protected",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Delete empty customer (BMSP Admin with Admin role); built-in groups protected",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Role or customer permission denied"
+          },
+          "404": {
+            "description": "Not found in customer"
+          },
+          "409": {
+            "description": "Duplicate or resource is in use"
           }
         }
       }
@@ -3094,6 +4202,11 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Single customer membership. Transfers require BMSP Admin membership and Admin role."
           }
         }
       },
@@ -3179,6 +4292,11 @@
               "visitor"
             ],
             "description": "Only Admin can assign/change roles; Developer creates User accounts only."
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Single customer membership. Transfers require BMSP Admin membership and Admin role."
           }
         }
       },
@@ -3216,6 +4334,11 @@
               "visitor"
             ],
             "description": "Only Admin can assign/change roles; Developer creates User accounts only."
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Single customer membership. Transfers require BMSP Admin membership and Admin role."
           }
         }
       },
@@ -3708,6 +4831,79 @@
             "description": "Successful forward limit for max_uses mode; single_use derives 1 automatically."
           }
         }
+      },
+      "RawFile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "token": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "content": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RawFileInput": {
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "content": {
+            "type": "string",
+            "description": "UTF-8 text, no NUL, at most 1 MiB after appending."
+          }
+        }
+      },
+      "Customer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer"
+          },
+          "special": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       }
     },
     "responses": {
@@ -3761,6 +4957,12 @@
         "in": "cookie",
         "name": "bmsp_register",
         "description": "HttpOnly signed proof from POST /auth/setup/verify; expires after 5 minutes. Required only for initial Admin registration."
+      },
+      "RawFileAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "auth",
+        "description": "64-character per-file SHA-256 token; exact filename also required."
       }
     }
   }

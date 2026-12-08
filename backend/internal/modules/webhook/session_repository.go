@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"bmsp-soar-middleware/internal/platform/tenant"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -35,7 +36,7 @@ func (r *Repository) CreateSession(ctx context.Context, key string, metadata jso
 	}
 	defer tx.Rollback()
 	var item WebhookSession
-	err = tx.QueryRowContext(ctx, `INSERT INTO bmsp_middleware_webhook_sessions(token_key,metadatas) VALUES($1,$2::jsonb) RETURNING id,token_key,metadatas,created_at`, key, string(metadata)).Scan(&item.Session, &item.TokenKey, &item.Metadatas, &item.CreatedAt)
+	err = tx.QueryRowContext(ctx, `INSERT INTO bmsp_middleware_webhook_sessions(token_key,metadatas,customer_id) VALUES($1,$2::jsonb,$3) RETURNING id,token_key,metadatas,created_at`, key, string(metadata), tenant.ID(ctx)).Scan(&item.Session, &item.TokenKey, &item.Metadatas, &item.CreatedAt)
 	if err != nil {
 		return item, err
 	}
@@ -53,11 +54,11 @@ func (r *Repository) ReserveSession(ctx context.Context, key, id string) (Webhoo
 		return WebhookSession{}, err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO bmsp_middleware_session_limits(session_id) SELECT id FROM bmsp_middleware_webhook_sessions WHERE id=$1 AND token_key=$2 ON CONFLICT(session_id) DO NOTHING`, id, key)
+	_, err = tx.ExecContext(ctx, `INSERT INTO bmsp_middleware_session_limits(session_id) SELECT id FROM bmsp_middleware_webhook_sessions WHERE id=$1 AND token_key=$2 AND `+tenant.Filter(ctx, "customer_id")+` ON CONFLICT(session_id) DO NOTHING`, id, key)
 	if err != nil {
 		return WebhookSession{}, err
 	}
-	item, err := scanSession(tx.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE s.id=$1 AND s.token_key=$2 FOR UPDATE OF p`, id, key))
+	item, err := scanSession(tx.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE s.id=$1 AND s.token_key=$2 AND `+tenant.Filter(ctx, "s.customer_id")+` FOR UPDATE OF p`, id, key))
 	if errors.Is(err, sql.ErrNoRows) {
 		return item, ErrSessionNotFound
 	}
@@ -125,14 +126,14 @@ func (r *Repository) FinishSession(ctx context.Context, reservationID string, su
 	return tx.Commit()
 }
 func (r *Repository) GetSession(ctx context.Context, key, id string) (WebhookSession, error) {
-	item, err := scanSession(r.db.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s LEFT JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE s.id=$1 AND ($2='' OR s.token_key=$2)`, id, key))
+	item, err := scanSession(r.db.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s LEFT JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE s.id=$1 AND ($2='' OR s.token_key=$2) AND `+tenant.Filter(ctx, "s.customer_id"), id, key))
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrSessionNotFound
 	}
 	return item, err
 }
 func (r *Repository) ListSessions(ctx context.Context, key string) ([]WebhookSession, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s LEFT JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE ($1='' OR s.token_key=$1) ORDER BY s.created_at DESC,s.id DESC`, key)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s LEFT JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE ($1='' OR s.token_key=$1) AND `+tenant.Filter(ctx, "s.customer_id")+` ORDER BY s.created_at DESC,s.id DESC`, key)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +149,7 @@ func (r *Repository) ListSessions(ctx context.Context, key string) ([]WebhookSes
 	return items, rows.Err()
 }
 func (r *Repository) DeleteSession(ctx context.Context, id string) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM bmsp_middleware_webhook_sessions WHERE id=$1`, id)
+	res, err := r.db.ExecContext(ctx, `DELETE FROM bmsp_middleware_webhook_sessions WHERE id=$1 AND `+tenant.Filter(ctx, "customer_id"), id)
 	return deletedSession(res, err)
 }
 
@@ -170,11 +171,11 @@ func (r *Repository) UpdateSession(ctx context.Context, id string, metadata json
 		return WebhookSession{}, err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO bmsp_middleware_session_limits(session_id) SELECT id FROM bmsp_middleware_webhook_sessions WHERE id=$1 ON CONFLICT(session_id) DO NOTHING`, id)
+	_, err = tx.ExecContext(ctx, `INSERT INTO bmsp_middleware_session_limits(session_id) SELECT id FROM bmsp_middleware_webhook_sessions WHERE id=$1 AND `+tenant.Filter(ctx, "customer_id")+` ON CONFLICT(session_id) DO NOTHING`, id)
 	if err != nil {
 		return WebhookSession{}, err
 	}
-	item, err := scanSession(tx.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE s.id=$1 FOR UPDATE OF p`, id))
+	item, err := scanSession(tx.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM bmsp_middleware_webhook_sessions s JOIN bmsp_middleware_session_limits p ON p.session_id=s.id WHERE s.id=$1 AND `+tenant.Filter(ctx, "s.customer_id")+` FOR UPDATE OF p`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return item, ErrSessionNotFound
 	}
@@ -217,7 +218,7 @@ func deletedSession(res sql.Result, err error) error {
 	return err
 }
 func (r *Repository) ListSessionTemplates(ctx context.Context) ([]SessionTemplate, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id,name,metadatas,created_at FROM bmsp_middleware_session_templates ORDER BY created_at DESC,id DESC`)
+	rows, err := r.db.QueryContext(ctx, `SELECT id,name,metadatas,created_at FROM bmsp_middleware_session_templates WHERE `+tenant.Filter(ctx, "customer_id")+` ORDER BY created_at DESC,id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -236,9 +237,9 @@ func (r *Repository) SaveSessionTemplate(ctx context.Context, id, name string, m
 	var item SessionTemplate
 	var row *sql.Row
 	if id == "" {
-		row = r.db.QueryRowContext(ctx, `INSERT INTO bmsp_middleware_session_templates(token_key,name,metadatas) VALUES('',$1,$2::jsonb) RETURNING id,name,metadatas,created_at`, name, string(metadata))
+		row = r.db.QueryRowContext(ctx, `INSERT INTO bmsp_middleware_session_templates(token_key,name,metadatas,customer_id) VALUES('',$1,$2::jsonb,$3) RETURNING id,name,metadatas,created_at`, name, string(metadata), tenant.ID(ctx))
 	} else {
-		row = r.db.QueryRowContext(ctx, `UPDATE bmsp_middleware_session_templates SET name=$2,metadatas=$3::jsonb WHERE id=$1 RETURNING id,name,metadatas,created_at`, id, name, string(metadata))
+		row = r.db.QueryRowContext(ctx, `UPDATE bmsp_middleware_session_templates SET name=$2,metadatas=$3::jsonb WHERE id=$1 AND `+tenant.Filter(ctx, "customer_id")+` RETURNING id,name,metadatas,created_at`, id, name, string(metadata))
 	}
 	err := row.Scan(&item.ID, &item.Name, &item.Metadatas, &item.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -247,7 +248,7 @@ func (r *Repository) SaveSessionTemplate(ctx context.Context, id, name string, m
 	return item, err
 }
 func (r *Repository) DeleteSessionTemplate(ctx context.Context, id string) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM bmsp_middleware_session_templates WHERE id=$1`, id)
+	res, err := r.db.ExecContext(ctx, `DELETE FROM bmsp_middleware_session_templates WHERE id=$1 AND `+tenant.Filter(ctx, "customer_id"), id)
 	return deletedSession(res, err)
 }
 
@@ -257,7 +258,7 @@ func saveEndpointMetadata(ctx context.Context, tx *sql.Tx, endpointID, templateI
 		return nil, err
 	}
 	var item SessionTemplate
-	err := tx.QueryRowContext(ctx, `SELECT id,name,metadatas,created_at FROM bmsp_middleware_session_templates WHERE id=$1 FOR KEY SHARE`, templateID).Scan(&item.ID, &item.Name, &item.Metadatas, &item.CreatedAt)
+	err := tx.QueryRowContext(ctx, `SELECT id,name,metadatas,created_at FROM bmsp_middleware_session_templates WHERE id=$1 AND customer_id=(SELECT customer_id FROM bmsp_middleware_webhook_endpoints WHERE id=$2) AND `+tenant.Filter(ctx, "customer_id")+` FOR KEY SHARE`, templateID, endpointID).Scan(&item.ID, &item.Name, &item.Metadatas, &item.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrInvalid
 	}

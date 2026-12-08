@@ -1,4 +1,4 @@
--- Create missing tables. Safe to run again without changing existing data.
+-- Create missing tables and apply idempotent customer ownership upgrades.
 CREATE TABLE IF NOT EXISTS bmsp_middleware_users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email VARCHAR(254) NOT NULL UNIQUE CHECK (email = lower(email)),
@@ -102,4 +102,38 @@ CREATE INDEX IF NOT EXISTS bmsp_session_reservations_session_idx ON bmsp_middlew
 CREATE TABLE IF NOT EXISTS bmsp_middleware_endpoint_rules (
  endpoint_id UUID PRIMARY KEY REFERENCES bmsp_middleware_webhook_endpoints(id) ON DELETE CASCADE,
  rules JSONB NOT NULL CHECK (jsonb_typeof(rules)='object')
+);
+
+-- Customer migration is idempotent. Existing data belongs to Default Customer;
+-- only the earliest existing account is bootstrapped into BMSP Admin.
+CREATE TABLE IF NOT EXISTS bmsp_middleware_customers (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ name VARCHAR(120) NOT NULL UNIQUE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO bmsp_middleware_customers(id,name) VALUES
+ ('00000000-0000-4000-8000-000000000001','BMSP Admin'),
+ ('00000000-0000-4000-8000-000000000002','Default Customer') ON CONFLICT(id) DO NOTHING;
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='bmsp_middleware_users' AND column_name='customer_id') THEN
+  ALTER TABLE bmsp_middleware_users ADD COLUMN customer_id UUID NOT NULL DEFAULT '00000000-0000-4000-8000-000000000002' REFERENCES bmsp_middleware_customers(id);
+  UPDATE bmsp_middleware_users SET customer_id='00000000-0000-4000-8000-000000000001' WHERE id=(SELECT id FROM bmsp_middleware_users ORDER BY created_at,id LIMIT 1);
+ END IF;
+END $$;
+ALTER TABLE bmsp_middleware_webhook_endpoints ADD COLUMN IF NOT EXISTS customer_id UUID NOT NULL DEFAULT '00000000-0000-4000-8000-000000000002' REFERENCES bmsp_middleware_customers(id);
+ALTER TABLE bmsp_middleware_webhook_sessions ADD COLUMN IF NOT EXISTS customer_id UUID NOT NULL DEFAULT '00000000-0000-4000-8000-000000000002' REFERENCES bmsp_middleware_customers(id);
+ALTER TABLE bmsp_middleware_session_templates ADD COLUMN IF NOT EXISTS customer_id UUID NOT NULL DEFAULT '00000000-0000-4000-8000-000000000002' REFERENCES bmsp_middleware_customers(id);
+CREATE INDEX IF NOT EXISTS bmsp_endpoints_customer_idx ON bmsp_middleware_webhook_endpoints(customer_id);
+CREATE INDEX IF NOT EXISTS bmsp_sessions_customer_idx ON bmsp_middleware_webhook_sessions(customer_id);
+CREATE INDEX IF NOT EXISTS bmsp_templates_customer_idx ON bmsp_middleware_session_templates(customer_id);
+CREATE INDEX IF NOT EXISTS bmsp_users_customer_idx ON bmsp_middleware_users(customer_id);
+CREATE TABLE IF NOT EXISTS bmsp_middleware_raw_files (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ customer_id UUID NOT NULL REFERENCES bmsp_middleware_customers(id),
+ name VARCHAR(255) NOT NULL,
+ token CHAR(64) NOT NULL UNIQUE,
+ content TEXT NOT NULL DEFAULT '' CHECK (octet_length(content)<=1048576),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ UNIQUE(customer_id,name)
 );

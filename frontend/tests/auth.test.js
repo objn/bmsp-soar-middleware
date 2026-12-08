@@ -22,7 +22,7 @@ const appURL = await compile('../src/App.vue', code => {
   code = code.replace('import.meta.env.VITE_API_BASE_URL', JSON.stringify('http://test'))
     .replace('import.meta.env.PREFIX_DOMAIN', JSON.stringify('https://public.example'))
     .replace("'./components/LoginView.vue'", JSON.stringify(loginURL))
-  for (const name of ['MetadataTemplates', 'SessionManagement', 'WebhookSetup', 'WebhookTester', 'UserManagement', 'AccountModal', 'ThemeToggle']) code = code.replace(`import ${name} from './components/${name}.vue'`, `const ${name} = { render() { return stubH('div', { class: 'stub-${name}' }) } }`)
+  for (const name of ['MetadataTemplates', 'SessionManagement', 'WebhookSetup', 'WebhookTester', 'UserManagement', 'AccountModal', 'ThemeToggle', 'RawFiles', 'CustomerManagement']) code = code.replace(`import ${name} from './components/${name}.vue'`, `const ${name} = { render() { return stubH('div', { class: 'stub-${name}' }) } }`)
   return `import { h as stubH } from ${JSON.stringify(vueURL)};\n${code}`
 })
 const { default: App } = await import(appURL)

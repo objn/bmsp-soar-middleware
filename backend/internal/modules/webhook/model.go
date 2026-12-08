@@ -25,6 +25,7 @@ var (
 )
 
 type Endpoint struct {
+	CustomerID         string           `json:"customer_id"`
 	Rules              *RuleSet         `json:"rules,omitempty"`
 	MetadataTemplateID string           `json:"metadata_template_id"`
 	MetadataTemplate   *SessionTemplate `json:"metadata_template,omitempty"`

@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"bmsp-soar-middleware/internal/platform/tenant"
 	"context"
 	"encoding/json"
 	"errors"
@@ -54,7 +55,20 @@ func validMetadata(raw json.RawMessage) bool {
 	var value map[string]any
 	return len(raw) <= maxMetadataBytes && json.Unmarshal(raw, &value) == nil && value != nil
 }
+
+func (s *Service) sessionContext(ctx context.Context, token string) context.Context {
+	if endpoint, err := s.Authenticate(ctx, token); err == nil && endpoint.CustomerID != "" {
+		return tenant.With(ctx, endpoint.CustomerID, false)
+	}
+	if state, err := s.CaptureState(token); err == nil && state.CustomerID != "" && captureAllowed(ctx, state) {
+		return tenant.With(ctx, state.CustomerID, false)
+	}
+	return ctx
+}
 func (s *Service) sessionKey(ctx context.Context, token string, allowDraft bool) (string, error) {
+	if err := s.guardToken(ctx, token); err != nil {
+		return "", err
+	}
 	endpoint, err := s.Authenticate(ctx, token)
 	if err == nil {
 		if endpoint.TokenKey != "" {
@@ -68,6 +82,9 @@ func (s *Service) sessionKey(ctx context.Context, token string, allowDraft bool)
 	if allowDraft && validToken(token) {
 		state, captureErr := s.CaptureState(token)
 		if captureErr == nil && state.Listening {
+			if !captureAllowed(ctx, state) {
+				return "", ErrToken
+			}
 			return tokenHash(token), nil
 		}
 	}
@@ -88,7 +105,7 @@ func (s *Service) resolveSession(ctx context.Context, token, id string) (*Webhoo
 	if !ok {
 		return nil, errors.New("session store unavailable")
 	}
-	item, err := store.GetSession(ctx, key, id)
+	item, err := store.GetSession(s.sessionContext(ctx, token), key, id)
 	if err == nil && item.state(time.Now()) != "active" {
 		return nil, ErrSessionInactive
 	}
@@ -172,6 +189,9 @@ func (h *Handler) registerSession(w http.ResponseWriter, r *http.Request, draft 
 		responseSessionError(w, 400, "invalid expiration_mode, future expires_at, or max_uses (1-1000000000)")
 		return
 	}
+	// A public registration and a global administrator both inherit the route's
+	// customer, rather than the caller's customer or the legacy default.
+	ctx = h.service.sessionContext(ctx, input.Token)
 	item, err := store.CreateSession(ctx, key, input.Metadatas, policy)
 	if err != nil {
 		h.sessionError(w, err)

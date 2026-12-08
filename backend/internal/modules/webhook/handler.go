@@ -21,6 +21,14 @@ type Handler struct{ service *Service }
 
 func NewHandler(service *Service) *Handler { return &Handler{service} }
 
+func (h *Handler) ScopedReceive(w http.ResponseWriter, r *http.Request) {
+	if err := h.service.guardToken(r.Context(), r.URL.Query().Get("token")); err != nil {
+		response.Error(w, 403, "webhook token is not available in this customer")
+		return
+	}
+	h.Receive(w, r)
+}
+
 func (h *Handler) receiveJSON(w http.ResponseWriter, r *http.Request) {
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
@@ -269,17 +277,24 @@ func (h *Handler) Capture(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "invalid token")
 		return
 	}
+	if err := h.service.guardToken(r.Context(), token); err != nil {
+		response.Error(w, 403, "webhook token is not available in this customer")
+		return
+	}
 	if r.Method == http.MethodDelete {
-		h.service.StopCapture(token)
+		if err := h.service.stopCapture(r.Context(), token); err != nil {
+			h.writeError(w, err)
+			return
+		}
 		w.WriteHeader(204)
 		return
 	}
 	var state CaptureState
 	var err error
 	if r.Method == http.MethodPost {
-		state, err = h.service.StartCapture(token, r.URL.Query().Get("method"))
+		state, err = h.service.startCapture(h.service.sessionContext(r.Context(), token), token, r.URL.Query().Get("method"))
 	} else {
-		state, err = h.service.CaptureState(token)
+		state, err = h.service.captureState(r.Context(), token)
 	}
 	if err != nil {
 		h.writeError(w, err)

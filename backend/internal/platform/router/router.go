@@ -21,9 +21,12 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 		response.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
-	r.Get("/webhook", webhooks.Receive)
-	r.Post("/webhook", webhooks.Receive)
-	r.Post("/webhook/sessions", webhooks.RegisterSession)
+	r.With(accounts.WebhookAccess).Get("/webhook", webhooks.ScopedReceive)
+	for _, method := range []string{"GET", "POST", "PUT", "PATCH"} {
+		r.MethodFunc(method, "/raw-files/{name}", accounts.ExternalRawFile)
+	}
+	r.With(accounts.WebhookAccess).Post("/webhook", webhooks.ScopedReceive)
+	r.With(accounts.WebhookAccess).Post("/webhook/sessions", webhooks.RegisterSession)
 	r.Get("/webhook/results/{id}", webhooks.Result)
 	r.Route("/api/v1", func(api chi.Router) {
 		api.Use(accounts.Safety)
@@ -38,6 +41,17 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 		api.With(accounts.Require("users")).Post("/users", accounts.CreateUser)
 		api.With(accounts.Require("users")).Patch("/users/{id}", accounts.UpdateUser)
 		api.With(accounts.Require("users")).Delete("/users/{id}", accounts.DeleteUser)
+		api.With(accounts.Require("read")).Get("/customers", accounts.Customers)
+		api.With(accounts.Require("users")).Post("/customers", accounts.Customers)
+		api.With(accounts.Require("users")).Patch("/customers/{id}", accounts.Customers)
+		api.With(accounts.Require("users")).Delete("/customers/{id}", accounts.Customers)
+		api.With(accounts.Require("read")).Get("/raw-files", accounts.RawFiles)
+		api.With(accounts.Require("read")).Get("/raw-files/{id}", accounts.RawFiles)
+		api.With(accounts.Require("write")).Post("/raw-files", accounts.RawFiles)
+		api.With(accounts.Require("write")).Post("/raw-files/{id}", accounts.RawFiles)
+		api.With(accounts.Require("write")).Put("/raw-files/{id}", accounts.RawFiles)
+		api.With(accounts.Require("write")).Patch("/raw-files/{id}", accounts.RawFiles)
+		api.With(accounts.Require("delete")).Delete("/raw-files/{id}", accounts.RawFiles)
 		api.With(accounts.Require("read")).Get("/webhook-endpoints", webhooks.List)
 		api.With(accounts.Require("read")).Get("/session-templates", webhooks.SessionTemplates)
 		api.With(accounts.Require("write")).Post("/session-templates", webhooks.SessionTemplates)

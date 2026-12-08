@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"bmsp-soar-middleware/internal/platform/tenant"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -13,7 +14,7 @@ type Repository struct{ db *sql.DB }
 
 func NewRepository(db *sql.DB) *Repository { return &Repository{db} }
 
-const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token, COALESCE((SELECT source FROM bmsp_middleware_webhook_templates WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id),'') AS body_template_source, btrim(token_hash::text) AS token_identity, (SELECT json_build_object('id',t.id,'name',t.name,'metadatas',t.metadatas,'created_at',t.created_at) FROM bmsp_middleware_endpoint_metadata m JOIN bmsp_middleware_session_templates t ON t.id=m.template_id WHERE m.endpoint_id=bmsp_middleware_webhook_endpoints.id) AS metadata_template, (SELECT rules FROM bmsp_middleware_endpoint_rules WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id) AS rules`
+const endpointColumns = `id, name, description, destination_url, destination_method, body_mode, body_template, conditions, created_at, capture_only, COALESCE(NULLIF(token_value,''),btrim(token_hash::text)) AS token, COALESCE((SELECT source FROM bmsp_middleware_webhook_templates WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id),'') AS body_template_source, btrim(token_hash::text) AS token_identity, (SELECT json_build_object('id',t.id,'name',t.name,'metadatas',t.metadatas,'created_at',t.created_at) FROM bmsp_middleware_endpoint_metadata m JOIN bmsp_middleware_session_templates t ON t.id=m.template_id WHERE m.endpoint_id=bmsp_middleware_webhook_endpoints.id) AS metadata_template, (SELECT rules FROM bmsp_middleware_endpoint_rules WHERE endpoint_id=bmsp_middleware_webhook_endpoints.id) AS rules, customer_id`
 
 type rowScanner interface{ Scan(...any) error }
 
@@ -21,7 +22,7 @@ func scanEndpoint(row rowScanner) (Endpoint, error) {
 	var item Endpoint
 	var template, conditions, metadataTemplate, ruleData []byte
 	var tokenIdentity string
-	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token, &item.BodyTemplateSource, &tokenIdentity, &metadataTemplate, &ruleData)
+	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.DestinationURL, &item.DestinationMethod, &item.BodyMode, &template, &conditions, &item.CreatedAt, &item.CaptureOnly, &item.Token, &item.BodyTemplateSource, &tokenIdentity, &metadataTemplate, &ruleData, &item.CustomerID)
 	if err != nil {
 		return Endpoint{}, err
 	}
@@ -56,7 +57,7 @@ func templateValue(template json.RawMessage) any {
 }
 
 func (r *Repository) List(ctx context.Context) ([]Endpoint, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT `+endpointColumns+` FROM bmsp_middleware_webhook_endpoints ORDER BY created_at DESC, id DESC`)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+endpointColumns+` FROM bmsp_middleware_webhook_endpoints WHERE `+tenant.Filter(ctx, "customer_id")+` ORDER BY created_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -79,9 +80,9 @@ func (r *Repository) Create(ctx context.Context, input CreateRequest, hash strin
 	defer tx.Rollback()
 	conditions, _ := json.Marshal(input.Conditions)
 	item, err := scanEndpoint(tx.QueryRowContext(ctx,
-		`INSERT INTO bmsp_middleware_webhook_endpoints (name, description, destination_url, destination_method, body_mode, body_template, conditions, token_hash, token_value, capture_only)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10) RETURNING `+endpointColumns,
-		input.Name, input.Description, input.DestinationURL, input.DestinationMethod, input.BodyMode, templateValue(input.BodyTemplate), string(conditions), hash, input.Token, input.CaptureOnly))
+		`INSERT INTO bmsp_middleware_webhook_endpoints (name, description, destination_url, destination_method, body_mode, body_template, conditions, token_hash, token_value, capture_only,customer_id)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10,$11) RETURNING `+endpointColumns,
+		input.Name, input.Description, input.DestinationURL, input.DestinationMethod, input.BodyMode, templateValue(input.BodyTemplate), string(conditions), hash, input.Token, input.CaptureOnly, tenant.ID(ctx)))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return Endpoint{}, ErrDuplicate
@@ -110,7 +111,7 @@ func (r *Repository) Create(ctx context.Context, input CreateRequest, hash strin
 	return item, nil
 }
 func (r *Repository) FindByToken(ctx context.Context, token, legacyHash string) (Endpoint, error) {
-	item, err := scanEndpoint(r.db.QueryRowContext(ctx, `SELECT `+endpointColumns+` FROM bmsp_middleware_webhook_endpoints WHERE token_value = $1 OR btrim(token_hash::text) = $1 OR btrim(token_hash::text) = $2 ORDER BY CASE WHEN token_value = $1 THEN 0 WHEN btrim(token_hash::text) = $1 THEN 1 ELSE 2 END LIMIT 1`, token, legacyHash))
+	item, err := scanEndpoint(r.db.QueryRowContext(ctx, `SELECT `+endpointColumns+` FROM bmsp_middleware_webhook_endpoints WHERE (token_value = $1 OR btrim(token_hash::text) = $1 OR btrim(token_hash::text) = $2) AND `+tenant.Filter(ctx, "customer_id")+` ORDER BY CASE WHEN token_value = $1 THEN 0 WHEN btrim(token_hash::text) = $1 THEN 1 ELSE 2 END LIMIT 1`, token, legacyHash))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Endpoint{}, ErrToken
 	}
@@ -125,7 +126,7 @@ func (r *Repository) Update(ctx context.Context, id string, input UpdateRequest)
 	conditions, _ := json.Marshal(input.Conditions)
 	item, err := scanEndpoint(tx.QueryRowContext(ctx,
 		`UPDATE bmsp_middleware_webhook_endpoints SET name = $1, description = $2, destination_url = $3, destination_method = $4,
-         body_mode = $5, body_template = $6::jsonb, conditions = $7::jsonb, capture_only = $9, token_value = CASE WHEN $10 = '' THEN token_value ELSE $10 END, token_hash = CASE WHEN $10 = '' OR token_value=$10 OR btrim(token_hash::text)=$10 OR btrim(token_hash::text)=$12 THEN token_hash ELSE $11 END WHERE id = $8 RETURNING `+endpointColumns,
+         body_mode = $5, body_template = $6::jsonb, conditions = $7::jsonb, capture_only = $9, token_value = CASE WHEN $10 = '' THEN token_value ELSE $10 END, token_hash = CASE WHEN $10 = '' OR token_value=$10 OR btrim(token_hash::text)=$10 OR btrim(token_hash::text)=$12 THEN token_hash ELSE $11 END WHERE id = $8 AND `+tenant.Filter(ctx, "customer_id")+` RETURNING `+endpointColumns,
 		input.Name, input.Description, input.DestinationURL, input.DestinationMethod, input.BodyMode, templateValue(input.BodyTemplate), string(conditions), id, input.CaptureOnly, input.Token, input.Token, tokenHash(input.Token)))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -176,7 +177,7 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 		return err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `DELETE FROM bmsp_middleware_webhook_endpoints WHERE id = $1`, id)
+	result, err := tx.ExecContext(ctx, `DELETE FROM bmsp_middleware_webhook_endpoints WHERE id = $1 AND `+tenant.Filter(ctx, "customer_id"), id)
 	if err != nil {
 		return err
 	}
@@ -224,11 +225,14 @@ func (r *Repository) SaveSampleWithSession(ctx context.Context, id string, metho
 }
 func (r *Repository) GetSample(ctx context.Context, id string) (Sample, error) {
 	var sample Sample
-	var body []byte
-	err := r.db.QueryRowContext(ctx, `SELECT s.request_method,s.content_type,s.body,s.received_at,COALESCE(c.session_id::text,''),c.metadatas FROM bmsp_middleware_webhook_samples s LEFT JOIN bmsp_middleware_sample_sessions c ON c.endpoint_id=s.endpoint_id WHERE s.endpoint_id=$1`, id).Scan(&sample.Method, &sample.ContentType, &body, &sample.ReceivedAt, &sample.Session, &sample.Metadatas)
+	// A sample without a session has SQL NULL metadata. Scan through []byte so
+	// the missing value remains nil rather than failing JSON value conversion.
+	var body, metadata []byte
+	err := r.db.QueryRowContext(ctx, `SELECT s.request_method,s.content_type,s.body,s.received_at,COALESCE(c.session_id::text,''),c.metadatas FROM bmsp_middleware_webhook_samples s JOIN bmsp_middleware_webhook_endpoints e ON e.id=s.endpoint_id LEFT JOIN bmsp_middleware_sample_sessions c ON c.endpoint_id=s.endpoint_id WHERE s.endpoint_id=$1 AND `+tenant.Filter(ctx, "e.customer_id"), id).Scan(&sample.Method, &sample.ContentType, &body, &sample.ReceivedAt, &sample.Session, &metadata)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Sample{}, ErrNoSample
 	}
 	sample.Body = string(body)
+	sample.Metadatas = metadata
 	return sample, err
 }

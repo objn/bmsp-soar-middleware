@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bmsp-soar-middleware/internal/platform/tenant"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -29,6 +30,21 @@ func TestPermissions(t *testing.T) {
 	}
 	if validPassword("short") || validPassword(string(make([]byte, 73))) {
 		t.Fatal("invalid password accepted")
+	}
+}
+
+func TestCustomerManagementPermissions(t *testing.T) {
+	regular := User{Role: "admin", CustomerID: tenant.Default}
+	special := User{Role: "admin", CustomerID: tenant.BMSP}
+	other := User{Role: "user", CustomerID: "00000000-0000-4000-8000-000000000003"}
+	if CanManage(regular, other) || CanManage(regular, special) {
+		t.Fatal("regular Admin escaped customer scope")
+	}
+	if !CanManage(special, other) {
+		t.Fatal("BMSP Admin must manage other customers")
+	}
+	if CanManage(User{Role: "developer", CustomerID: tenant.BMSP}, User{Role: "user", CustomerID: tenant.BMSP}) {
+		t.Fatal("non-Admin can manage special group members")
 	}
 }
 

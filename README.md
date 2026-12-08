@@ -44,7 +44,7 @@ CREATE DATABASE bmsp_soar OWNER bmsp_app;
 
 ผู้ใช้ฐานข้อมูลต้องเชื่อมต่อฐานข้อมูลได้และมีสิทธิ์สร้างตาราง/index ใน schema ที่ใช้งาน ตรวจให้เครื่องที่รัน Backend เชื่อมต่อ PostgreSQL ได้ด้วย
 
-Backend จะรัน `backend/internal/platform/database/init.sql` ทุกครั้งก่อนเริ่ม HTTP server เพื่อสร้างตารางที่ยังไม่มี ไม่ต้องรัน SQL สร้างตารางเอง ใช้ `CREATE TABLE/INDEX IF NOT EXISTS` ภายใน transaction ไม่แก้ไขข้อมูลเดิม และไม่มีระบบแปลง schema รุ่นเก่าอัตโนมัติ
+Backend จะรัน `backend/internal/platform/database/init.sql` ทุกครั้งก่อนเริ่ม HTTP server ภายใน transaction เพื่อสร้างตาราง/index ที่ยังไม่มี และเพิ่ม `customer_id` สำหรับระบบ Customer Management โดยย้ายข้อมูลเดิมเข้ากลุ่ม Default Customer และให้บัญชีแรกอยู่กลุ่ม BMSP Admin เพียงครั้งเดียว ไม่ต้องรัน SQL สร้างตารางเอง
 
 ### 3. สร้างและตั้งค่า .env
 
@@ -164,7 +164,7 @@ docker compose logs --tail=100 api frontend
 | Role | ดู Webhook | สร้าง/แก้ไข | ลบ | ทดสอบ | User Management |
 | --- | --- | --- | --- | --- | --- |
 | Admin | ✓ | ✓ | ✓ | ✓ | จัดการทุกบัญชีและ Role |
-| Developer | ✓ | ✓ | ✓ | ✓ | ดูได้ทุกบัญชี จัดการเฉพาะบัญชีที่ไม่ใช่ Admin และเปลี่ยน Role ไม่ได้ |
+| Developer | ✓ | ✓ | ✓ | ✓ | ดูบัญชีใน Customer ของตัวเอง จัดการเฉพาะบัญชีที่ไม่ใช่ Admin และเปลี่ยน Role ไม่ได้ |
 | User | ✓ | ✓ | — | ✓ | — |
 | Visitor | ✓ | — | — | — | — |
 
@@ -321,6 +321,40 @@ docker compose up -d --force-recreate api
 | ส่ง Webhook ตอบ 401 | ตรวจ token ที่ส่งใน query และรายการที่บันทึกไว้ |
 | ส่ง Webhook ตอบ 422 | ตรวจ JSON template และ reference ว่ามี field นั้นใน body ขาเข้าจริง |
 | ส่ง Webhook ตอบ 502 | ตรวจ Destination URL, method และผลตอบกลับจากระบบปลายทาง |
+
+## Customer Management และ Raw Files
+
+แต่ละบัญชีอยู่ใน Customer เดียว สิทธิ์ Role เดิมใช้ภายใน Customer นั้น ทั้ง Webhook, การทดสอบ/รับ sample, Metadata, Session, Raw Files และ User Management ตรวจขอบเขตจาก API ด้วย บัญชี Admin ทั่วไปจึงไม่สามารถอ่านหรือแก้ข้อมูลกลุ่มอื่นด้วยการส่ง ID โดยตรง
+
+กลุ่มพิเศษ **BMSP Admin** เห็นทุก Customer ตามสิทธิ์ Role บัญชีแรกที่ Register จะได้กลุ่มนี้ สมาชิกใหม่ไม่ได้สิทธิ์กลุ่มพิเศษอัตโนมัติ เฉพาะผู้ที่อยู่ BMSP Admin และมี Role Admin จึงเพิ่ม/ย้ายสมาชิกเข้ากลุ่มพิเศษ หรือย้ายผู้ใช้ระหว่าง Customer ได้ ระบบป้องกันการลบตัวเองและการลบ/ลด Role/ย้าย Admin คนสุดท้ายออกจากกลุ่มพิเศษ
+
+สำหรับระบบเดิม migration จะให้บัญชีแรกตาม `created_at,id` อยู่ BMSP Admin และให้บัญชีอื่นกับข้อมูลเดิมอยู่ **Default Customer** การรันซ้ำจะไม่เปลี่ยนสมาชิกที่จัดไว้แล้ว ตาราง Customer ที่ยังมีผู้ใช้หรือข้อมูลอยู่จะลบไม่ได้
+
+หน้า Customer Management ใช้สร้าง/แก้ชื่อ/ลบกลุ่มและจัดการสมาชิก ส่วน User Management อยู่ท้ายเมนู สมาชิก BMSP Admin มีตัวเลือก Customer ด้านบนเมนู: เลือกทุกกลุ่มเพื่อดูภาพรวม หรือเลือกกลุ่มก่อนสร้างข้อมูลให้กลุ่มนั้น API ใช้ `X-Customer-ID: <uuid>` เพื่อเลือกขอบเขตได้เฉพาะสมาชิก BMSP Admin
+
+Raw Files รองรับข้อความ UTF-8 ขนาดไม่เกิน **1 MiB ต่อไฟล์** สร้าง/อ่าน/แก้ไข/ลบจากตาราง อัปโหลดข้อความเข้าตัวแก้ไข หรือเขียนผ่าน API แต่ละไฟล์มี token สุ่มที่สร้างด้วย SHA-256 (64 ตัวอักษร hex) และชื่อไฟล์ไม่ซ้ำภายใน Customer เดียวกัน token คงเดิมเมื่อแก้เนื้อหาหรือชื่อไฟล์
+
+| API | การทำงาน |
+| --- | --- |
+| `GET /api/v1/raw-files` | รายการไฟล์ตามสิทธิ์ Customer |
+| `POST /api/v1/raw-files` | สร้างไฟล์ด้วย JSON `{ "name": "events.txt", "content": "hello" }` |
+| `GET /api/v1/raw-files/{id}` | อ่านรายละเอียด เนื้อหา และ token |
+| `POST` / `PUT /api/v1/raw-files/{id}` | แทนที่เนื้อหาด้วย JSON `{ "content": "new text" }` ใส่ `name` เพื่อเปลี่ยนชื่อได้ |
+| `PATCH /api/v1/raw-files/{id}` | เพิ่ม `content` ต่อท้ายแบบ atomic |
+| `DELETE /api/v1/raw-files/{id}` | ลบไฟล์และยกเลิกการใช้ token ของไฟล์นั้น |
+| `GET /raw-files/{name}` | อ่านเนื้อหาดิบด้วย header `auth` |
+| `POST` / `PUT /raw-files/{name}` | แทนที่เนื้อหาดิบด้วย header `auth` |
+| `PATCH /raw-files/{name}` | เพิ่มเนื้อหาดิบต่อท้ายด้วย header `auth` |
+
+เส้นทาง `/api/v1` ใช้ login cookie และ `X-CSRF-Protection: 1` เมื่อเขียนข้อมูลตามระบบเดิม ส่วน API ภายนอกต้องแนบ **ชื่อไฟล์ตรงตัวพิมพ์เล็ก–ใหญ่และ token ของไฟล์นั้น** ผ่าน header `auth` ไม่ต้อง Login หรือส่ง CSRF header ผู้ถือ token สามารถอ่านและเขียนไฟล์นั้นได้ PATCH ไม่เติมบรรทัดใหม่ให้อัตโนมัติ หากต้องการให้ส่ง `\n` มาในเนื้อหาเอง
+
+```sh
+curl -H 'auth: <file-token>' 'https://your-api/raw-files/events.txt'
+curl -X PUT -H 'auth: <file-token>' --data-binary @events.txt 'https://your-api/raw-files/events.txt'
+curl -X PATCH -H 'auth: <file-token>' --data-binary @more-events.txt 'https://your-api/raw-files/events.txt'
+```
+
+ชื่อไฟล์ที่มีช่องว่างหรืออักขระพิเศษต้อง URL encode ข้อมูลไฟล์เก็บในฐานข้อมูล การ restart API ไม่ทำให้ไฟล์หาย การทดสอบ Webhook จาก browser ที่มี login cookie จะตรวจ Role/Customer เพิ่มจาก token ส่วนระบบภายนอกที่ไม่มี cookie ใช้ webhook token ตามเดิม
 
 ## คู่มือเพิ่มเติม
 

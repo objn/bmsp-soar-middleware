@@ -62,7 +62,7 @@ func (s *Service) reserveSession(ctx context.Context, token, id string) (*Webhoo
 	if !ok {
 		return nil, errors.New("session store unavailable")
 	}
-	item, err := store.ReserveSession(ctx, key, id)
+	item, err := store.ReserveSession(s.sessionContext(ctx, token), key, id)
 	return &item, err
 }
 

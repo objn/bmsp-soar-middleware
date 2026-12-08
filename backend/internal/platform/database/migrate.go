@@ -9,7 +9,7 @@ import (
 //go:embed init.sql
 var schema string
 
-// Migrate runs init.sql to create missing tables without changing existing data.
+// Migrate creates missing tables and applies idempotent customer ownership upgrades.
 func Migrate(ctx context.Context, db *sql.DB) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
