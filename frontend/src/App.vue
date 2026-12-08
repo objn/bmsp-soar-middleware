@@ -107,8 +107,8 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
   <div v-else :key="sessionUser.id + sessionUser.customer_id + sessionUser.role + customerScope" class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="#/webhooks"><span class="brand-mark">B</span><span>BMSP<span class="brand-sub">SOAR MIDDLEWARE</span></span></a>
-      <div class="workspace-label">WORKSPACE</div>
       <label v-if="globalMember" class="workspace-customer">Customer<select v-model="customerScope" @change="changeCustomer"><option value="">ทุก Customer</option><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}</option></select></label>
+      <div class="workspace-label">WORKSPACE</div>
       <a v-if="canWrite" class="nav-item" :class="{ active: activePage === 'create' }" href="#/create" :aria-current="activePage === 'create' ? 'page' : undefined" @click.prevent="createWebhook">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg>
         Webhook Create
@@ -119,8 +119,7 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
       <a class="nav-item" :class="{ active: activePage === 'metadata' }" href="#/metadata-templates" :aria-current="activePage === 'metadata' ? 'page' : undefined"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M7 3H4v18h3m10-18h3v18h-3M10 8h4m-4 4h4m-4 4h4"/></svg>Metadata Templates</a>
       <a class="nav-item" :class="{ active: activePage === 'rawFiles' }" href="#/raw-files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 3H5v18h14V8zM14 3v6h5M8 13h8m-8 4h8"/></svg>Raw Files</a>
       <a class="nav-item" :class="{ active: activePage === 'customers' }" href="#/customers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 21V7h12v14M7 7V3h14v18M6 11h6m-6 4h6m5-8h1m-1 4h1m-1 4h1M9 18v3"/></svg>Customer Management</a>
-      <a v-if="canUsers" class="nav-item admin-nav" :class="{ active: activePage === 'users' }" href="#/users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3"/></svg>User Management</a>
-      <div class="sidebar-note"><span class="note-line"></span><p>Connect. Receive. Automate.</p><span>พื้นที่เริ่มต้นสำหรับการเชื่อมต่อระบบ</span></div>
+      <a v-if="canUsers" class="nav-item" :class="{ active: activePage === 'users' }" href="#/users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m1-16a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v3"/></svg>User Management</a>
       <div class="sidebar-footer account-footer"><button class="profile-trigger" type="button" @click="showProfile = true"><span class="avatar">{{ sessionUser.name.slice(0,2).toUpperCase() }}</span><span>{{ sessionUser.name }}<small>{{ sessionUser.role }} · Profile</small></span></button><button class="logout-button" type="button" :disabled="loggingOut" @click="logout">{{ loggingOut ? 'กำลังออก…' : 'ออกจากระบบ' }}</button></div>
     </aside>
 

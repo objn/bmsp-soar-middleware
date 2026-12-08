@@ -19,6 +19,8 @@ PREFIX_DOMAIN=https://soc.bmsp.tech/mid/api
 
 นำ location blocks ใน [nginx-mid.conf](nginx-mid.conf) ไปแทน location `/mid/` และ `/mid/api/` เดิม ภายใน HTTPS `server {}` ที่มี `server_name soc.bmsp.tech` เก็บ location ของ dashboard, Auto Report และ Certbot ที่มีอยู่ไว้ตามเดิม
 
+เพิ่ม location `/mid/apidocs` และ `/mid/apidocs/` ในไฟล์เดียวกันด้วย เพื่อส่งหน้า ReDoc, JavaScript และ OpenAPI ไป Backend `/apidocs/` โดยตรง หากมีเพียง `/mid/` เส้นทางนี้จะถูกส่งไป Frontend และ `try_files` จะตอบหน้าแอปแทนเอกสาร API
+
 `proxy_cookie_path / /mid/api/;` ทำให้ browser ส่ง cookie ของ session และการยืนยัน SECRET ผ่าน prefix ได้ หากไม่มีบรรทัดนี้ cookie สำหรับ Register ที่มี path `/api/v1/auth` จะไม่ถูกส่งเข้า `/mid/api/api/v1/auth/setup`
 
 ## 3. Build และเปิด container ใหม่
@@ -42,6 +44,8 @@ sudo systemctl reload nginx
 | `/mid/api/health` | Backend `/health` |
 | `/mid/api/api/v1/auth/status` | Backend `/api/v1/auth/status` |
 | `/mid/api/webhook?token=...` | Backend `/webhook?token=...` |
+| `/mid/apidocs/` | Backend `/apidocs/` (URL สำหรับเปิด ReDoc) |
+| `/mid/apidocs/openapi.json` | Backend `/apidocs/openapi.json` |
 | `/mid/api/apidocs/` | Backend `/apidocs/` |
 
 `/mid/api/api/v1/...` เป็น path ที่ถูกต้องกับ config นี้: `/mid/api` คือ prefix ของ proxy ส่วน `/api/v1` คือ path จริงของ Go API ไม่ต้องตัด `/api` ออกจากโค้ด frontend
@@ -52,7 +56,12 @@ sudo systemctl reload nginx
 curl -I https://soc.bmsp.tech/mid/
 curl https://soc.bmsp.tech/mid/api/health
 curl https://soc.bmsp.tech/mid/api/api/v1/auth/status
+curl -I https://soc.bmsp.tech/mid/apidocs/
+curl -I https://soc.bmsp.tech/mid/apidocs/redoc.standalone.js
+curl https://soc.bmsp.tech/mid/apidocs/openapi.json
 ```
+
+หน้าเอกสารต้องตอบ HTML ของ ReDoc, ไฟล์ JavaScript ต้องตอบชนิด JavaScript และ `openapi.json` ต้องตอบ JSON ไม่ใช่ HTML ของหน้าแอป หากยังไม่มีเมนู Raw Files / Customer Management ให้ตรวจว่าเซิร์ฟเวอร์ได้รับ commit ใหม่และ rebuild ทั้ง `api` กับ `frontend` แล้ว การแก้ไฟล์หรือ commit บนเครื่องพัฒนาเพียงอย่างเดียวยังไม่เปลี่ยน container ที่กำลังรันบนเซิร์ฟเวอร์
 
 เปิด DevTools → Network ตรวจว่าไฟล์ assets มาจาก `/mid/assets/` และตอบเป็น JavaScript/CSS ไม่ใช่ HTML ของ dashboard ไม่ควรมี request ไป `http://localhost:3443` หรือ HTTP IP เมื่อหน้าเว็บเปิดผ่าน HTTPS
 
