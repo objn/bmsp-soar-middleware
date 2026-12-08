@@ -74,10 +74,12 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 		api.With(accounts.Require("test")).Delete("/webhook-capture", webhooks.Capture)
 	})
 
-	r.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/docs/", http.StatusMovedPermanently)
+	r.Get("/apidocs", func(w http.ResponseWriter, r *http.Request) {
+		// Keep reverse-proxy prefixes such as /mid/api/ in the browser URL.
+		w.Header().Set("Location", "apidocs/")
+		w.WriteHeader(http.StatusMovedPermanently)
 	})
-	r.Get("/docs/*", apidocs.New().ServeHTTP)
+	r.Get("/apidocs/*", apidocs.New().ServeHTTP)
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusNotFound, "route not found")

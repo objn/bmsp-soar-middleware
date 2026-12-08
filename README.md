@@ -124,7 +124,7 @@ docker compose ps
 | --- | --- |
 | เว็บ | http://localhost:3444 |
 | Backend healthcheck | http://localhost:3443/health |
-| Swagger | http://localhost:3443/docs/ |
+| ReDoc | http://localhost:3443/apidocs/ |
 
 หากเริ่มไม่สำเร็จ ดู log:
 

@@ -42,7 +42,7 @@ sudo systemctl reload nginx
 | `/mid/api/health` | Backend `/health` |
 | `/mid/api/api/v1/auth/status` | Backend `/api/v1/auth/status` |
 | `/mid/api/webhook?token=...` | Backend `/webhook?token=...` |
-| `/mid/api/docs/` | Backend `/docs/` |
+| `/mid/api/apidocs/` | Backend `/apidocs/` |
 
 `/mid/api/api/v1/...` เป็น path ที่ถูกต้องกับ config นี้: `/mid/api` คือ prefix ของ proxy ส่วน `/api/v1` คือ path จริงของ Go API ไม่ต้องตัด `/api` ออกจากโค้ด frontend
 

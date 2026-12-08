@@ -11,7 +11,7 @@ backend/
 │   ├── config/                     # โหลด .env และตรวจ PORT / DATABASE_URL
 │   ├── platform/
 │   │   ├── database/               # PostgreSQL connection pool
-│   │   ├── apidocs/                # OpenAPI spec และ Swagger UI ที่ embed ใน binary
+│   │   ├── apidocs/                # OpenAPI spec และ ReDoc ที่ embed ใน binary
 │   │   ├── response/               # JSON response/error
 │   │   └── router/                 # routes, CORS, request ID, logging, recovery
 │   └── modules/webhook/handler.go   # รับ GET/POST webhook
@@ -100,8 +100,8 @@ Dockerfile ใช้ multi-stage build (`golang:1.27-alpine` → `alpine:3.23`),
 | GET | `/webhook` | รับ webhook ผ่าน query parameters ตอบ `200 {"status":"forwarded"}` |
 | POST | `/webhook` | รับ webhook ผ่าน body ตอบ `200 {"status":"forwarded"}` |
 | OPTIONS | ทุก path | `204` สำหรับ CORS preflight |
-| GET | `/docs/` | Swagger UI พร้อม Try it out |
-| GET | `/docs/openapi.json` | OpenAPI 3.0.3 specification |
+| GET | `/apidocs/` | ReDoc API reference พร้อม schema และตัวอย่าง request/response |
+| GET | `/apidocs/openapi.json` | OpenAPI 3.0.3 specification |
 
 ```sh
 curl http://localhost:8080/health
@@ -135,7 +135,7 @@ Management API ใช้ session cookie และ RBAC ดู [Login/RBAC Guide]
 4. เพิ่ม `service.go` รับ repository interface เพื่อ validate input และทดสอบโดยไม่ต้องเชื่อม DB
 5. เพิ่ม `handler.go` parse path parameter ด้วย `chi.URLParam`, ตั้ง context timeout, เรียก service แล้วตอบผ่าน `response.JSON`/`response.Error`
 6. ประกอบ `repository → service → handler` ใน `cmd/api/main.go` (ภายใน `backend`) ส่ง handler เข้า router และลงทะเบียน route ภายใต้ `/api/v1`
-7. ปรับ `backend/internal/platform/apidocs/openapi.json` (path จาก root) ให้ตรงกับ method/path/request/response แล้ว rebuild Backend เปิด `/docs/` เพื่อดูเอกสารและ Try it out ไม่ต้องรัน swag CLI เพราะใช้ spec แบบเขียนโดยตรงและ embed ใน binary พร้อม UI assets
+7. ปรับ `backend/internal/platform/apidocs/openapi.json` (path จาก root) ให้ตรงกับ method/path/request/response แล้ว rebuild Backend เปิด `/apidocs/` เพื่ออ่านเอกสาร ReDoc ใช้ Webhook Tester หรือ API client สำหรับส่งคำขอทดสอบ โดย spec และ UI assets ถูก embed ใน binary
 8. เพิ่ม tests สำหรับ validation, not found, database error และ response ที่จำเป็น พร้อมปรับเอกสาร
 
 เมื่อเพิ่ม module ให้แปลง `sql.ErrNoRows` เป็น domain not-found error และแยก DB failure เป็น `500` อย่าตอบทุก error เป็น `404` หรือส่ง SQL/connection string ให้ client

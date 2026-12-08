@@ -40,7 +40,7 @@ Role อ่านจากตารางผู้ใช้ทุก request จ
 
 กำหนด `FRONTEND_ORIGIN` เป็น origin ของเว็บ เช่น `http://localhost:3444` (ไม่มี path) หากไม่กำหนด backend ใช้ `http://localhost:<FRONTEND_PORT>` โดย fallback port 3444 รันจาก Docker ใช้ FRONTEND_PORT ใน root `.env` ถ้าเปิดเว็บผ่าน IP/โดเมนอื่นต้องตั้ง FRONTEND_ORIGIN ให้ตรง
 
-Frontend ส่ง `credentials: include` และ header `X-CSRF-Protection: 1` สำหรับการแก้ไขข้อมูล API บัญชีและ management อนุญาต Origin ของ frontend ที่กำหนดหรือ origin ของ backend เองสำหรับ Swagger คำขอจากโปรแกรมที่ไม่มี Origin ยังต้องใช้ cookie และ header ตามปกติ CORS รองรับ credentials ด้วยการสะท้อน Origin ส่วน `/webhook` ยังเปิดรับทุก Origin ตามเดิม
+Frontend ส่ง `credentials: include` และ header `X-CSRF-Protection: 1` สำหรับการแก้ไขข้อมูล API บัญชีและ management อนุญาต Origin ของ frontend ที่กำหนดหรือ origin ของ backend เอง คำขอจากโปรแกรมที่ไม่มี Origin ยังต้องใช้ cookie และ header ตามปกติ CORS รองรับ credentials ด้วยการสะท้อน Origin เอกสาร API อยู่ที่ ReDoc `/apidocs/` สำหรับอ่าน schema และตัวอย่าง ส่วนการทดลองส่งคำขอใช้ Webhook Tester, curl หรือ API client และส่ง CSRF header เองเมื่อแก้ไขข้อมูล
 
 Frontend และ API ควรอยู่บน site เดียวกัน (เช่น hostname เดียวกันต่าง port) เพื่อให้ SameSite=Lax ส่ง cookie ได้ ทั้งสองฝั่งใช้ HTTPS ใน production
 
@@ -69,7 +69,7 @@ curl -b cookies.txt http://localhost:3443/api/v1/auth/me
 
 Login/setup จำกัด 10 attempts ต่อ IP ต่อหนึ่งนาที ตอบ 429 พร้อม Retry-After เมื่อเกิน Error หลัก: 401 ไม่มี/หมด session หรือ Login ไม่ผ่าน, 403 ไม่มีสิทธิ์/Origin/CSRF, 409 Email ซ้ำหรือข้อจำกัด Admin คนสุดท้าย
 
-`/health`, `/docs/` และ `/webhook?token=...` ยังเป็น public ระบบภายนอกส่ง webhook ผ่าน token เดิมได้ ไม่ต้อง Login Token ของ webhook เป็นสิทธิ์รับ/ส่งข้อมูลของ integration ซึ่งแยกจาก Role ของบัญชีบนเว็บ การซ่อนปุ่มทดสอบของ Visitor ไม่ได้ยกเลิก token สำหรับระบบภายนอก
+`/health`, `/apidocs/` และ `/webhook?token=...` ยังเป็น public ระบบภายนอกส่ง webhook ผ่าน token เดิมได้ ไม่ต้อง Login Token ของ webhook เป็นสิทธิ์รับ/ส่งข้อมูลของ integration ซึ่งแยกจาก Role ของบัญชีบนเว็บ การซ่อนปุ่มทดสอบของ Visitor ไม่ได้ยกเลิก token สำหรับระบบภายนอก
 
 ## Database และการตรวจสอบ
 

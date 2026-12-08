@@ -235,7 +235,7 @@
               "schema": {},
               "example": {
                 "event": "test",
-                "source": "swagger"
+                "source": "redoc"
               }
             },
             "text/plain": {
@@ -4942,7 +4942,7 @@
             "1"
           ]
         },
-        "description": "Required for all account and management mutations; Swagger UI supplies this header automatically."
+        "description": "Required for all account and management mutations. API clients must explicitly send X-CSRF-Protection: 1."
       }
     },
     "securitySchemes": {

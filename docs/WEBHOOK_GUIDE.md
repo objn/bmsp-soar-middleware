@@ -117,7 +117,7 @@ Management API ต้องใช้ session cookie ตาม [Login/RBAC Guide]
 
 Preview รับ sample_body string, content_type และ fields ของ config ขาออก Returns status ready/skipped, method, url, body และ content_type
 
-Swagger `/docs/` แสดง request/response ทั้งหมด Error หลัก: 400 input ไม่ถูกต้อง, 401 ไม่พบ key, 413 body เกิน 1 MiB, 422 map ไม่สำเร็จ, 502 ปลายทางล้มเหลว, 503 DB ใช้งานไม่ได้ระหว่างรัน
+ReDoc `/apidocs/` แสดง request/response ทั้งหมด Error หลัก: 400 input ไม่ถูกต้อง, 401 ไม่พบ key, 413 body เกิน 1 MiB, 422 map ไม่สำเร็จ, 502 ปลายทางล้มเหลว, 503 DB ใช้งานไม่ได้ระหว่างรัน
 
 ## Receive-test API
 

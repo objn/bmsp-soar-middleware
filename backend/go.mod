@@ -6,7 +6,6 @@ require (
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
-	github.com/swaggo/files/v2 v2.0.2
 	golang.org/x/crypto v0.59.0
 )
 

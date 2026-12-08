@@ -1,10 +1,8 @@
 package apidocs
 
 import (
-	_ "embed"
+	"embed"
 	"net/http"
-
-	swaggerFiles "github.com/swaggo/files/v2"
 )
 
 //go:embed index.html
@@ -13,19 +11,26 @@ var indexHTML []byte
 //go:embed openapi.json
 var specification []byte
 
-// New serves the specification and Swagger UI assets from the Go binary.
+//go:embed assets/*
+var assets embed.FS
+
+// New serves the specification and self-hosted ReDoc assets from the Go binary.
 func New() http.Handler {
-	assets := http.StripPrefix("/docs/", http.FileServer(http.FS(swaggerFiles.FS)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/docs/", "/docs/index.html":
+		case "/apidocs/", "/apidocs/index.html":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = w.Write(indexHTML)
-		case "/docs/openapi.json":
+		case "/apidocs/openapi.json":
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			_, _ = w.Write(specification)
+		case "/apidocs/redoc.standalone.js":
+			http.ServeFileFS(w, r, assets, "assets/redoc.standalone.js")
+		case "/apidocs/LICENSE.redoc":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			http.ServeFileFS(w, r, assets, "assets/LICENSE.redoc")
 		default:
-			assets.ServeHTTP(w, r)
+			http.NotFound(w, r)
 		}
 	})
 }
