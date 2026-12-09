@@ -28,6 +28,10 @@ Developer เปลี่ยน Role ของใครไม่ได้ รว
 
 Sidebar แสดง **User Management** (`/#/users`) เฉพาะ Admin/Developer ชื่อผู้ใช้ด้านล่างเป็นปุ่มเปิด **Profile Modal** แสดง Email/Role แบบอ่านอย่างเดียวและแก้ชื่อ/Password ของตัวเอง การเปลี่ยน Password ผ่าน Profile ต้องยืนยัน Password ปัจจุบัน การแก้ Email และ Role ใช้ User Management ตามสิทธิ์
 
+ผู้ใช้หนึ่งคนเข้าถึงได้หลาย Customer โดยมี Customer หลักหนึ่งกลุ่ม และรายการ `customer_ids` ที่รวม Customer หลัก Admin ใน BMSP Admin เป็นผู้กำหนดสิทธิ์เพิ่มเติมผ่าน checkbox ในฟอร์มผู้ใช้ สิทธิ์ Role ใช้ร่วมกันทุกกลุ่มที่ได้รับอนุญาต เมื่อเลือก Customer ใต้โลโก้ ตารางจะกรองตามกลุ่มนั้น การอ่านแบบไม่เลือกกลุ่มรวมเฉพาะกลุ่มที่ได้รับสิทธิ์ การถอนสิทธิ์มีผลกับ cookie เดิมทันทีในคำขอถัดไป ผู้จัดการที่เข้าถึงไม่ครบทุกกลุ่มของสมาชิกจะดูสมาชิกในกลุ่มที่แชร์กันได้ แต่แก้ไขหรือลบบัญชีนั้นไม่ได้
+
+Raw Files API ภายนอก `/raw-files/{name}` ใช้ login session เดียวกันพร้อม header `auth` ที่เป็น hash ของไฟล์ และตรวจสิทธิ์ Customer/Role ทุกครั้ง GET ใช้สิทธิ์อ่าน ส่วน POST/PUT/PATCH ใช้สิทธิ์เขียนและ `X-CSRF-Protection: 1` Visitor จึงเขียนไม่ได้แม้ทราบ hash ผู้ใช้ที่ไม่มีสิทธิ์ Customer ของไฟล์จะได้ 403 แม้ hash ถูกต้อง ไม่มี/หมด session ได้ 401 โปรแกรมภายนอก Login แล้วเก็บ cookie จาก Set-Cookie เพื่อส่งพร้อม hash ได้ โดยไม่ต้องให้ JavaScript อ่าน HttpOnly cookie
+
 Visitor มีปุ่มดูรายละเอียดในตาราง Webhook เพื่ออ่าน config และ sample ล่าสุด ไม่มีปุ่มสร้าง แก้ไข ลบ หรือทดสอบ สิทธิ์ถูกตรวจที่ backend ทุก request ไม่ได้อาศัยแค่ซ่อนปุ่ม
 
 ## Cookie/session

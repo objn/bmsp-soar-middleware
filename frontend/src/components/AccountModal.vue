@@ -1,6 +1,6 @@
 <script setup>
-import { onMounted, onUnmounted, ref, useId } from 'vue'
-import { apiJSON, getCustomerScope } from '../lib/api.js'
+import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { apiJSON, getCustomerScope, customerIDs } from '../lib/api.js'
 const props = defineProps({ apiBase: String, currentUser: Object, account: Object, profile: Boolean, initialCustomerId: String })
 const emit = defineEmits(['close', 'saved'])
 const target = props.profile ? props.currentUser : props.account
@@ -9,7 +9,10 @@ const password = ref(''), currentPassword = ref(''), confirmation = ref(''), bus
 const titleId = useId()
 const customers = ref([]), customerId = ref(target?.customer_id || props.initialCustomerId || getCustomerScope() || (props.currentUser.customer_id === '00000000-0000-4000-8000-000000000001' ? '00000000-0000-4000-8000-000000000002' : props.currentUser.customer_id))
 const globalAdmin = props.currentUser.customer_id === '00000000-0000-4000-8000-000000000001' && props.currentUser.role === 'admin'
-onMounted(async () => { if (globalAdmin && !props.profile) { try { customers.value = await apiJSON(props.apiBase, '/customers') } catch (cause) { error.value = cause.message } } })
+const accessCustomerIDs = ref(target ? customerIDs(target) : [customerId.value])
+const accessCustomers = computed(() => customers.value.filter(customer => !customer.special))
+watch(customerId, id => { accessCustomerIDs.value = [...new Set([...accessCustomerIDs.value.filter(value => value !== '00000000-0000-4000-8000-000000000001'), id])] })
+onMounted(async () => { if (globalAdmin && !props.profile) { try { customers.value = await apiJSON(props.apiBase, '/customers', { headers: { 'X-Customer-ID': '' } }) } catch (cause) { error.value = cause.message } } })
 let previousFocus, previousOverflow
 function close() { if (!busy.value) emit('close') }
 async function save() {
@@ -18,6 +21,7 @@ async function save() {
   if (password.value !== confirmation.value) { error.value = 'ยืนยันรหัสผ่านไม่ตรงกัน'; return }
   const input = { name: name.value, email: email.value }
   if (!props.profile) { input.role = role.value; input.customer_id = customerId.value }
+  if (globalAdmin && !props.profile) input.customer_ids = [...new Set([...accessCustomerIDs.value, customerId.value])]
   if (password.value) { input.password = password.value; if (props.profile) input.current_password = currentPassword.value }
   busy.value = true
   try {
@@ -45,7 +49,13 @@ onUnmounted(() => { document.body.style.overflow = previousOverflow; document.re
       <label class="input-label">ชื่อ<input v-model="name" required maxlength="120" autocomplete="name" :disabled="busy" /></label>
       <label class="input-label">Email<input v-model="email" type="email" required maxlength="254" autocomplete="off" :readonly="profile" :disabled="busy" /></label>
       <label class="input-label">Role<select v-model="role" :disabled="profile || currentUser.role !== 'admin' || busy"><option value="admin">Admin</option><option value="developer">Developer</option><option value="user">User</option><option value="visitor">Visitor</option></select></label>
-      <label v-if="globalAdmin && !profile" class="input-label">Customer<select v-model="customerId" required :disabled="busy"><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}</option></select></label>
+      <label v-if="globalAdmin && !profile" class="input-label">Customer หลัก<select v-model="customerId" required :disabled="busy"><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}</option></select></label>
+      <fieldset v-if="globalAdmin && !profile && customerId !== '00000000-0000-4000-8000-000000000001'" class="customer-access-fields" :disabled="busy">
+        <legend>Customer ที่เข้าถึงได้</legend>
+        <p class="input-help">เลือกได้มากกว่า 1 กลุ่ม โดยใช้ Role เดียวกันทุกกลุ่ม และรวม Customer หลักเสมอ</p>
+        <label v-for="customer in accessCustomers" :key="customer.id" class="customer-access-choice"><input v-model="accessCustomerIDs" type="checkbox" :value="customer.id" :disabled="busy || customer.id === customerId" /><span>{{ customer.name }}<small v-if="customer.id === customerId">Customer หลัก</small></span></label>
+      </fieldset>
+      <p v-if="globalAdmin && !profile && customerId === '00000000-0000-4000-8000-000000000001'" class="input-help">สมาชิก BMSP Admin เข้าถึงทุก Customer ตาม Role โดยอัตโนมัติ</p>
       <p v-if="!profile && currentUser.role === 'developer'" class="input-help">Developer เปลี่ยนสิทธิ์ไม่ได้ ผู้ใช้ใหม่จะมี Role เป็น User</p>
       <label v-if="profile && password" class="input-label">Password ปัจจุบัน<input v-model="currentPassword" type="password" required maxlength="72" autocomplete="current-password" :disabled="busy" /></label>
       <label class="input-label">{{ target ? 'Password ใหม่ (เว้นว่างหากไม่เปลี่ยน)' : 'Password' }}<input v-model="password" type="password" :required="!target" minlength="12" maxlength="72" autocomplete="new-password" :disabled="busy" /></label>

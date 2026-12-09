@@ -23,7 +23,11 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 
 	r.With(accounts.WebhookAccess).Get("/webhook", webhooks.ScopedReceive)
 	for _, method := range []string{"GET", "POST", "PUT", "PATCH"} {
-		r.MethodFunc(method, "/raw-files/{name}", accounts.ExternalRawFile)
+		permission := "read"
+		if method != http.MethodGet {
+			permission = "write"
+		}
+		r.With(accounts.Safety, accounts.Require(permission)).MethodFunc(method, "/raw-files/{name}", accounts.ExternalRawFile)
 	}
 	r.With(accounts.WebhookAccess).Post("/webhook", webhooks.ScopedReceive)
 	r.With(accounts.WebhookAccess).Post("/webhook/sessions", webhooks.RegisterSession)
@@ -46,6 +50,7 @@ func New(webhooks *webhook.Handler, accounts *auth.Handler) http.Handler {
 		api.With(accounts.Require("users")).Patch("/customers/{id}", accounts.Customers)
 		api.With(accounts.Require("users")).Delete("/customers/{id}", accounts.Customers)
 		api.With(accounts.Require("read")).Get("/raw-files", accounts.RawFiles)
+		api.With(accounts.Require("write")).Post("/raw-files/token", accounts.GenerateRawFileToken)
 		api.With(accounts.Require("read")).Get("/raw-files/{id}", accounts.RawFiles)
 		api.With(accounts.Require("write")).Post("/raw-files", accounts.RawFiles)
 		api.With(accounts.Require("write")).Post("/raw-files/{id}", accounts.RawFiles)

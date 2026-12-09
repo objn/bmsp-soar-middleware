@@ -41,18 +41,40 @@ func TestCustomerIsolationAndRawFiles(t *testing.T) {
 	req := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		return accountRequest(handler, method, path, body, cookie)
 	}
-	w := req("POST", "/api/v1/raw-files", `{"name":"data.txt","content":"first"}`, a)
+	status(t, req("POST", "/api/v1/raw-files/token", "", nil), 401)
+	status(t, req("POST", "/api/v1/raw-files/token", "", visitor), 403)
+	credentialResponse := req("POST", "/api/v1/raw-files/token", "", a)
+	status(t, credentialResponse, 200)
+	var credential struct{ Token string }
+	if err := json.Unmarshal(credentialResponse.Body.Bytes(), &credential); err != nil {
+		t.Fatal(err)
+	}
+	if len(credential.Token) != 64 {
+		t.Fatal("draft hash must be SHA-256 hex")
+	}
+	empty := req("GET", "/api/v1/raw-files", "", a)
+	status(t, empty, 200)
+	if strings.TrimSpace(empty.Body.String()) != "[]" {
+		t.Fatal("generating a hash created a file")
+	}
+	status(t, req("POST", "/api/v1/raw-files", `{"name":"invalid.txt","content":"bad","token":"bad"}`, a), 400)
+	w := req("POST", "/api/v1/raw-files", payload(t, map[string]string{"name": "data.txt", "content": "first", "token": credential.Token}), a)
 	status(t, w, 201)
 	var file struct{ ID, Token, Content string }
 	if err := json.Unmarshal(w.Body.Bytes(), &file); err != nil {
 		t.Fatal(err)
 	}
-	if len(file.Token) != 64 {
+	if len(file.Token) != 64 || file.Token != credential.Token {
 		t.Fatal("token must be SHA-256 hex")
 	}
+	status(t, req("PUT", "/api/v1/raw-files/"+file.ID, payload(t, map[string]string{"content": "no", "token": strings.Repeat("0", 64)}), a), 400)
 	path := "/api/v1/raw-files/" + file.ID
-	scoped := func(cookie *http.Cookie, customer string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", "/api/v1/raw-files", nil)
+	scoped := func(cookie *http.Cookie, customer string, paths ...string) *httptest.ResponseRecorder {
+		path := "/api/v1/raw-files"
+		if len(paths) > 0 {
+			path = paths[0]
+		}
+		r := httptest.NewRequest("GET", path, nil)
 		r.AddCookie(cookie)
 		r.Header.Set("X-Customer-ID", customer)
 		out := httptest.NewRecorder()
@@ -63,6 +85,32 @@ func TestCustomerIsolationAndRawFiles(t *testing.T) {
 	status(t, scoped(global, other), 200)
 	if strings.Contains(scoped(global, other).Body.String(), file.ID) {
 		t.Fatal("global scope selector ignored")
+	}
+	for _, path := range []string{"/api/v1/customers", "/api/v1/users"} {
+		w := scoped(global, tenant.Default, path)
+		status(t, w, 200)
+		var records []map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &records); err != nil {
+			t.Fatal(err)
+		}
+		if len(records) == 0 {
+			t.Fatal("selected customer unexpectedly empty")
+		}
+		for _, record := range records {
+			owner := record["customer_id"]
+			if path == "/api/v1/customers" {
+				owner = record["id"]
+			}
+			if owner != tenant.Default {
+				t.Fatalf("selected Default Customer contains another group: %v", owner)
+			}
+		}
+		status(t, scoped(a, other, path), 403)
+		all := scoped(global, "", path)
+		status(t, all, 200)
+		if !strings.Contains(all.Body.String(), tenant.BMSP) {
+			t.Fatal("clearing selector did not restore global visibility")
+		}
 	}
 	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
 		body := `{"content":"stolen"}`
@@ -80,9 +128,31 @@ func TestCustomerIsolationAndRawFiles(t *testing.T) {
 	}
 	// Same name is allowed in another customer; each file has its own credential.
 	status(t, req("POST", "/api/v1/raw-files", `{"name":"data.txt","content":"other"}`, b), 201)
-	status(t, req("POST", "/api/v1/raw-files", `{"name":"data.txt","content":"duplicate"}`, a), 409)
+	duplicate := req("POST", "/api/v1/raw-files", `{"name":"data.txt","content":"duplicate"}`, a)
+	status(t, duplicate, 409)
+	var conflict struct {
+		Existing struct {
+			ID, Token  string
+			CustomerID string `json:"customer_id"`
+		} `json:"existing_file"`
+	}
+	if err := json.Unmarshal(duplicate.Body.Bytes(), &conflict); err != nil {
+		t.Fatal(err)
+	}
+	if conflict.Existing.ID != file.ID || conflict.Existing.Token != file.Token || conflict.Existing.CustomerID != tenant.Default {
+		t.Fatal("duplicate confirmation targets a file from the wrong customer")
+	}
+	unchanged := req("GET", path, "", a)
+	status(t, unchanged, 200)
+	var original struct{ Content string }
+	json.Unmarshal(unchanged.Body.Bytes(), &original)
+	if original.Content != "first" {
+		t.Fatal("duplicate create changed content without confirmation")
+	}
 	external := func(method, name, token, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "/raw-files/"+name, strings.NewReader(body))
+		r.AddCookie(a)
+		r.Header.Set("X-CSRF-Protection", "1")
 		if token != "" {
 			r.Header.Set("auth", token)
 		}

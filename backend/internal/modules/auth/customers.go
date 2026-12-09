@@ -14,17 +14,21 @@ import (
 	"unicode/utf8"
 )
 
-func (h *Handler) allowedCustomer(w http.ResponseWriter, r *http.Request, actor User, id string) bool {
+func (h *Handler) allowedCustomer(w http.ResponseWriter, r *http.Request, actor User, id string, queries ...customerLookup) bool {
 	if !uuid(id) {
 		response.Error(w, 400, "invalid customer UUID")
 		return false
 	}
-	if (id != actor.CustomerID || id == tenant.BMSP) && (actor.CustomerID != tenant.BMSP || actor.Role != "admin") {
+	if (!hasCustomer(actor, id) || id == tenant.BMSP) && !globalAdmin(actor) {
 		response.Error(w, 403, "only BMSP Admin with Admin role can assign this customer")
 		return false
 	}
 	var exists bool
-	if err := h.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM bmsp_middleware_customers WHERE id=$1)`, id).Scan(&exists); err != nil {
+	var query customerLookup = h.db
+	if len(queries) > 0 {
+		query = queries[0]
+	}
+	if err := query.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM bmsp_middleware_customers WHERE id=$1)`, id).Scan(&exists); err != nil {
 		h.fail(w, err)
 		return false
 	}
@@ -38,8 +42,8 @@ func (h *Handler) allowedCustomer(w http.ResponseWriter, r *http.Request, actor 
 func (h *Handler) Customers(w http.ResponseWriter, r *http.Request) {
 	actor := current(r).User
 	if r.Method == "GET" {
-		ctx := tenant.With(r.Context(), actor.CustomerID, actor.CustomerID == tenant.BMSP)
-		rows, err := h.db.QueryContext(ctx, `SELECT c.id,c.name,c.created_at,(SELECT count(*) FROM bmsp_middleware_users u WHERE u.customer_id=c.id) FROM bmsp_middleware_customers c WHERE `+tenant.Filter(ctx, "c.id")+` ORDER BY c.created_at,c.id`)
+		ctx := r.Context()
+		rows, err := h.db.QueryContext(ctx, `SELECT c.id,c.name,c.created_at,(SELECT count(*) FROM bmsp_middleware_users u WHERE u.customer_id=c.id OR EXISTS(SELECT 1 FROM bmsp_middleware_user_customers g WHERE g.user_id=u.id AND g.customer_id=c.id)) FROM bmsp_middleware_customers c WHERE `+tenant.Filter(ctx, "c.id")+` ORDER BY c.created_at,c.id`)
 		if err != nil {
 			h.fail(w, err)
 			return
@@ -72,7 +76,7 @@ func (h *Handler) Customers(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "invalid customer UUID")
 		return
 	}
-	if (r.Method != "PATCH" || id != actor.CustomerID) && actor.CustomerID != tenant.BMSP {
+	if (r.Method != "PATCH" || !hasCustomer(actor, id)) && actor.CustomerID != tenant.BMSP {
 		response.Error(w, 403, "BMSP Admin membership required")
 		return
 	}

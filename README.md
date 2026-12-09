@@ -324,34 +324,47 @@ docker compose up -d --force-recreate api
 
 ## Customer Management และ Raw Files
 
-แต่ละบัญชีอยู่ใน Customer เดียว สิทธิ์ Role เดิมใช้ภายใน Customer นั้น ทั้ง Webhook, การทดสอบ/รับ sample, Metadata, Session, Raw Files และ User Management ตรวจขอบเขตจาก API ด้วย บัญชี Admin ทั่วไปจึงไม่สามารถอ่านหรือแก้ข้อมูลกลุ่มอื่นด้วยการส่ง ID โดยตรง
+แต่ละบัญชีมี Customer หลักและกำหนด Customer ที่เข้าถึงได้เพิ่มเติมได้มากกว่า 1 กลุ่ม โดยใช้ Role เดียวกันทุกกลุ่ม ทั้ง Webhook, การทดสอบ/รับ sample, Metadata, Session, Raw Files และ User Management ตรวจขอบเขตจาก API ทุกคำขอ จึงไม่สามารถอ่านหรือแก้ข้อมูลกลุ่มที่ไม่ได้รับสิทธิ์ด้วยการส่ง ID โดยตรง
 
 กลุ่มพิเศษ **BMSP Admin** เห็นทุก Customer ตามสิทธิ์ Role บัญชีแรกที่ Register จะได้กลุ่มนี้ สมาชิกใหม่ไม่ได้สิทธิ์กลุ่มพิเศษอัตโนมัติ เฉพาะผู้ที่อยู่ BMSP Admin และมี Role Admin จึงเพิ่ม/ย้ายสมาชิกเข้ากลุ่มพิเศษ หรือย้ายผู้ใช้ระหว่าง Customer ได้ ระบบป้องกันการลบตัวเองและการลบ/ลด Role/ย้าย Admin คนสุดท้ายออกจากกลุ่มพิเศษ
 
 สำหรับระบบเดิม migration จะให้บัญชีแรกตาม `created_at,id` อยู่ BMSP Admin และให้บัญชีอื่นกับข้อมูลเดิมอยู่ **Default Customer** การรันซ้ำจะไม่เปลี่ยนสมาชิกที่จัดไว้แล้ว ตาราง Customer ที่ยังมีผู้ใช้หรือข้อมูลอยู่จะลบไม่ได้
 
-หน้า Customer Management ใช้สร้าง/แก้ชื่อ/ลบกลุ่มและจัดการสมาชิก ส่วน User Management อยู่ท้ายเมนู สมาชิก BMSP Admin มีตัวเลือก Customer ด้านบนเมนู: เลือกทุกกลุ่มเพื่อดูภาพรวม หรือเลือกกลุ่มก่อนสร้างข้อมูลให้กลุ่มนั้น API ใช้ `X-Customer-ID: <uuid>` เพื่อเลือกขอบเขตได้เฉพาะสมาชิก BMSP Admin
+หน้า Customer Management ใช้สร้าง/แก้ชื่อ/ลบกลุ่มและจัดการสมาชิก ส่วน User Management อยู่ท้ายเมนู ในฟอร์มสร้าง/แก้ไขผู้ใช้ Admin ใน BMSP Admin เลือก **Customer หลัก** และติ๊ก **Customer ที่เข้าถึงได้** ได้หลายกลุ่ม โดย Customer หลักจะรวมอยู่เสมอ บัญชีเดิมยังเข้าถึงกลุ่มเดิมได้โดยไม่ต้องตั้งใหม่ การถอนสิทธิ์มีผลกับ session เดิมในคำขอถัดไป
+
+ผู้ใช้ที่เข้าถึงหลายกลุ่มและสมาชิก BMSP Admin มีตัวเลือก Customer ใต้โลโก้: เลือกดูรวมทุกกลุ่มที่เข้าถึงได้ หรือเลือกกลุ่มก่อนสร้างข้อมูลให้กลุ่มนั้น API ใช้ `X-Customer-ID: <uuid>` ได้เฉพาะกลุ่มที่บัญชีได้รับสิทธิ์ หากไม่ส่ง header จะอ่านรวมกลุ่มที่เข้าถึงได้และสร้างข้อมูลใน Customer หลัก สมาชิก BMSP Admin เห็นทุกกลุ่มตาม Role การเพิ่มกลุ่มปกติในรายการสิทธิ์ไม่ทำให้ผู้ใช้ได้สิทธิ์ BMSP Admin
+
+API สร้าง/แก้ไขผู้ใช้รองรับ `customer_ids: ["<customer-uuid>", "<another-uuid>"]` เพื่อแทนรายการสิทธิ์ทั้งหมด (สูงสุด 100 กลุ่ม รวม Customer หลัก) หากไม่ส่ง field นี้จะคงสิทธิ์เพิ่มเติมเดิม หากส่ง `[]` จะเหลือเพียง Customer หลัก Admin ทั่วไปแก้ไขตัวตนหรือสิทธิ์ Role ของสมาชิกได้ต่อเมื่อเข้าถึงครบทุกกลุ่มของสมาชิกคนนั้น เพื่อป้องกันการควบคุมบัญชีที่มีสิทธิ์ข้ามกลุ่มที่ตนไม่ได้รับอนุญาต
 
 Raw Files รองรับข้อความ UTF-8 ขนาดไม่เกิน **1 MiB ต่อไฟล์** สร้าง/อ่าน/แก้ไข/ลบจากตาราง อัปโหลดข้อความเข้าตัวแก้ไข หรือเขียนผ่าน API แต่ละไฟล์มี token สุ่มที่สร้างด้วย SHA-256 (64 ตัวอักษร hex) และชื่อไฟล์ไม่ซ้ำภายใน Customer เดียวกัน token คงเดิมเมื่อแก้เนื้อหาหรือชื่อไฟล์
+
+หน้าเว็บไม่ต้องเลือก method: กด **เพิ่มไฟล์** เพื่อสร้างใหม่ ระบบจะสร้าง hash มาแสดงทันทีและใช้ค่าเดิมเมื่อบันทึกจริง หากชื่อซ้ำใน Customer ที่กำลังสร้าง ระบบจะเปิด modal ให้ยืนยันก่อนเขียนทับ กด **เปิด / แก้ไข** เพื่อโหลดเนื้อหาเดิม แก้ไขแล้วกด **บันทึกไฟล์** เพื่อแทนที่เนื้อหา โดย URL และ hash ที่ต้องส่งใน header `auth` อยู่ใต้ช่องชื่อไฟล์ ส่วน PATCH สำหรับเพิ่มต่อท้ายใช้ผ่าน API เท่านั้น การเขียนทับไฟล์เดิมคง hash เดิมไว้
 
 | API | การทำงาน |
 | --- | --- |
 | `GET /api/v1/raw-files` | รายการไฟล์ตามสิทธิ์ Customer |
+| `POST /api/v1/raw-files/token` | สร้าง hash เตรียมไว้ก่อน โดยยังไม่สร้างไฟล์ ส่งค่าที่ได้เป็น `token` ตอนสร้างไฟล์เพื่อใช้ hash เดียวกัน |
 | `POST /api/v1/raw-files` | สร้างไฟล์ด้วย JSON `{ "name": "events.txt", "content": "hello" }` |
 | `GET /api/v1/raw-files/{id}` | อ่านรายละเอียด เนื้อหา และ token |
 | `POST` / `PUT /api/v1/raw-files/{id}` | แทนที่เนื้อหาด้วย JSON `{ "content": "new text" }` ใส่ `name` เพื่อเปลี่ยนชื่อได้ |
 | `PATCH /api/v1/raw-files/{id}` | เพิ่ม `content` ต่อท้ายแบบ atomic |
 | `DELETE /api/v1/raw-files/{id}` | ลบไฟล์และยกเลิกการใช้ token ของไฟล์นั้น |
-| `GET /raw-files/{name}` | อ่านเนื้อหาดิบด้วย header `auth` |
-| `POST` / `PUT /raw-files/{name}` | แทนที่เนื้อหาดิบด้วย header `auth` |
-| `PATCH /raw-files/{name}` | เพิ่มเนื้อหาดิบต่อท้ายด้วย header `auth` |
+| `GET /raw-files/{name}` | อ่านเนื้อหาดิบด้วย session cookie + header `auth` และสิทธิ์อ่าน Customer ของไฟล์ |
+| `POST` / `PUT /raw-files/{name}` | แทนที่เนื้อหาดิบด้วย session cookie + header `auth` และสิทธิ์เขียน Customer ของไฟล์ |
+| `PATCH /raw-files/{name}` | เพิ่มเนื้อหาดิบต่อท้าย โดยใช้เงื่อนไขสิทธิ์เดียวกับ POST/PUT |
 
-เส้นทาง `/api/v1` ใช้ login cookie และ `X-CSRF-Protection: 1` เมื่อเขียนข้อมูลตามระบบเดิม ส่วน API ภายนอกต้องแนบ **ชื่อไฟล์ตรงตัวพิมพ์เล็ก–ใหญ่และ token ของไฟล์นั้น** ผ่าน header `auth` ไม่ต้อง Login หรือส่ง CSRF header ผู้ถือ token สามารถอ่านและเขียนไฟล์นั้นได้ PATCH ไม่เติมบรรทัดใหม่ให้อัตโนมัติ หากต้องการให้ส่ง `\n` มาในเนื้อหาเอง
+ทั้งเส้นทาง `/api/v1` และ Raw Files API ภายนอกต้อง Login ก่อน แล้วส่ง session cookie ที่ยังใช้ได้ ส่วน Raw Files ภายนอกต้องแนบ **ชื่อไฟล์ตรงตัวพิมพ์เล็ก–ใหญ่และ hash ของไฟล์นั้น** ผ่าน header `auth` เพิ่มด้วย ระบบตรวจ Customer และ Role จากฐานข้อมูลทุกคำขอ ผู้ใช้ A มี hash ของ B ก็เข้าไม่ได้หากไม่มีสิทธิ์ B; Visitor อ่านได้เฉพาะ Customer ที่ได้รับสิทธิ์ แต่เขียนไม่ได้แม้ hash ถูกต้อง POST/PUT/PATCH ต้องส่ง `X-CSRF-Protection: 1` ทั้งจาก browser และโปรแกรมภายนอก โปรแกรมที่ไม่มี Origin ใช้งานได้ตามปกติ หากมี Origin ต้องเป็น origin ที่ระบบอนุญาต
+
+การถอนสิทธิ์ Customer, เปลี่ยน Role, logout หรือ session หมดอายุมีผลกับ API ภายนอกเช่นเดียวกับ management API ค่า hash เพียงอย่างเดียวไม่ใช่สิทธิ์เข้าไฟล์อีกต่อไป PATCH ไม่เติมบรรทัดใหม่ให้อัตโนมัติ หากต้องการให้ส่ง `\n` มาในเนื้อหาเอง
 
 ```sh
-curl -H 'auth: <file-token>' 'https://your-api/raw-files/events.txt'
-curl -X PUT -H 'auth: <file-token>' --data-binary @events.txt 'https://your-api/raw-files/events.txt'
-curl -X PATCH -H 'auth: <file-token>' --data-binary @more-events.txt 'https://your-api/raw-files/events.txt'
+curl -c bmsp-cookies.txt -H 'Content-Type: application/json' -H 'X-CSRF-Protection: 1' \
+  -d '{"email":"user@example.com","password":"<password>"}' 'https://your-api/api/v1/auth/login'
+curl -b bmsp-cookies.txt -H 'auth: <file-token>' 'https://your-api/raw-files/events.txt'
+curl -b bmsp-cookies.txt -X PUT -H 'auth: <file-token>' -H 'X-CSRF-Protection: 1' \
+  --data-binary @events.txt 'https://your-api/raw-files/events.txt'
+curl -b bmsp-cookies.txt -X PATCH -H 'auth: <file-token>' -H 'X-CSRF-Protection: 1' \
+  --data-binary @more-events.txt 'https://your-api/raw-files/events.txt'
 ```
 
 ชื่อไฟล์ที่มีช่องว่างหรืออักขระพิเศษต้อง URL encode ข้อมูลไฟล์เก็บในฐานข้อมูล การ restart API ไม่ทำให้ไฟล์หาย การทดสอบ Webhook จาก browser ที่มี login cookie จะตรวจ Role/Customer เพิ่มจาก token ส่วนระบบภายนอกที่ไม่มี cookie ใช้ webhook token ตามเดิม

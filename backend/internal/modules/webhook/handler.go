@@ -252,6 +252,30 @@ func (h *Handler) Sample(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, 200, sample)
 }
 func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
+	// Saved-route previews must authorize the path ID even though their body
+	// contains caller-supplied configuration. The generic draft preview has no ID.
+	if id := endpointID(r); id != "" {
+		if !validID(id) {
+			h.writeError(w, ErrInvalid)
+			return
+		}
+		items, err := h.service.List(r.Context())
+		if err != nil {
+			h.writeError(w, err)
+			return
+		}
+		found := false
+		for _, item := range items {
+			if strings.EqualFold(item.ID, id) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			h.writeError(w, ErrNotFound)
+			return
+		}
+	}
 	var input PreviewRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 2*maxBodyBytes)
 	defer r.Body.Close()

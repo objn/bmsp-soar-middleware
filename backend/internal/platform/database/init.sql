@@ -137,3 +137,13 @@ CREATE TABLE IF NOT EXISTS bmsp_middleware_raw_files (
  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
  UNIQUE(customer_id,name)
 );
+
+-- Additional access grants; customer_id on the user remains their primary group.
+-- BMSP Admin membership is assigned only through the protected primary group.
+CREATE TABLE IF NOT EXISTS bmsp_middleware_user_customers (
+ user_id UUID NOT NULL REFERENCES bmsp_middleware_users(id) ON DELETE CASCADE,
+ customer_id UUID NOT NULL REFERENCES bmsp_middleware_customers(id),
+ PRIMARY KEY(user_id,customer_id),
+ CHECK (customer_id <> '00000000-0000-4000-8000-000000000001'::uuid)
+);
+CREATE INDEX IF NOT EXISTS bmsp_user_customers_customer_idx ON bmsp_middleware_user_customers(customer_id,user_id);

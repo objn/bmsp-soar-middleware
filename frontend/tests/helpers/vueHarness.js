@@ -1,7 +1,7 @@
 import { createRenderer } from 'vue'
 
 export function harness() {
-  const makeNode = (type, text = '') => ({ type, text, children: [], parent: null, props: {}, style: {}, addEventListener() {}, removeEventListener() {}, setAttribute() {}, removeAttribute() {}, getRootNode() { return { activeElement: null } }, get options() { return this.children.filter(node => node.type === 'option') } })
+  const makeNode = (type, text = '') => ({ type, text, children: [], parent: null, props: {}, style: {}, addEventListener() {}, removeEventListener() {}, setAttribute() {}, removeAttribute() {}, focus() {}, querySelector(selector) { return find(this, node => node.type === selector) }, getRootNode() { return { activeElement: null } }, get options() { return this.children.filter(node => node.type === 'option') } })
   const root = makeNode('root')
   const find = (node, predicate) => predicate(node) ? node : node.children.map(child => find(child, predicate)).find(Boolean)
   const renderer = createRenderer({

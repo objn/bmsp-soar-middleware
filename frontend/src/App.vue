@@ -10,15 +10,17 @@ import RawFiles from './components/RawFiles.vue'
 import CustomerManagement from './components/CustomerManagement.vue'
 import AccountModal from './components/AccountModal.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
-import { apiFetch as fetch, apiJSON, can, setCustomerScope } from './lib/api.js'
+import { apiFetch as fetch, apiJSON, can, setCustomerScope, customerIDs } from './lib/api.js'
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 const prefixDomain = import.meta.env.PREFIX_DOMAIN || ''
 const sessionUser = ref(null), authChecking = ref(true), setupRequired = ref(false), authError = ref(''), showProfile = ref(false), loggingOut = ref(false)
 const setupAuthorized = ref(false)
 const customerScope = ref(''), customers = ref([])
 const globalMember = computed(() => sessionUser.value?.customer_id === '00000000-0000-4000-8000-000000000001')
-async function loadCustomers() { if (!globalMember.value) return; try { customers.value = await apiJSON(apiBase, '/customers'); if (customerScope.value && !customers.value.some(c => c.id === customerScope.value)) { customerScope.value = ''; changeCustomer() } } catch (cause) { authError.value = cause.message } }
-function changeCustomer() { setCustomerScope(customerScope.value); token.value = ''; selectedName.value = ''; testMetadataTemplateId.value = ''; refreshSignal.value++; loadCustomers() }
+const canChooseCustomer = computed(() => globalMember.value || customerIDs(sessionUser.value).length > 1)
+const accessKey = computed(() => JSON.stringify([sessionUser.value?.id, sessionUser.value?.customer_id, sessionUser.value?.customer_ids]))
+async function loadCustomers() { if (!canChooseCustomer.value) return; try { customers.value = await apiJSON(apiBase, '/customers', { headers: { 'X-Customer-ID': '' } }); if (customerScope.value && !customers.value.some(c => c.id === customerScope.value)) changeCustomer('') } catch (cause) { authError.value = cause.message } }
+function changeCustomer(id) { setCustomerScope(id); customerScope.value = id; token.value = ''; selectedName.value = ''; testMetadataTemplateId.value = ''; refreshSignal.value++; loadCustomers() }
 const canWrite = computed(() => can(sessionUser.value?.role, 'write'))
 const canTest = computed(() => can(sessionUser.value?.role, 'test'))
 const canUsers = computed(() => can(sessionUser.value?.role, 'users'))
@@ -80,7 +82,7 @@ async function logout() {
 }
 function profileSaved(user) { sessionUser.value = user; showProfile.value = false }
 watch(() => sessionUser.value?.role, enforcePage)
-watch(() => sessionUser.value?.customer_id, () => { customerScope.value = ''; setCustomerScope(); customers.value = []; loadCustomers() })
+watch(accessKey, () => { if (customerScope.value && !globalMember.value && !customerIDs(sessionUser.value).includes(customerScope.value)) { setCustomerScope(); customerScope.value = '' }; customers.value = []; loadCustomers() })
 async function checkHealth() {
   if (checking.value) return
   checking.value = true
@@ -104,10 +106,10 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
   <ThemeToggle />
   <div v-if="authChecking" class="auth-loading" role="status">กำลังตรวจสอบการเข้าสู่ระบบ…</div>
   <LoginView v-else-if="!sessionUser" :api-base="apiBase" :setup-required="setupRequired" :setup-authorized="setupAuthorized" :error="authError" @authenticated="authenticated" @refresh="boot" @verified="setupAuthorized = true" @setup-expired="setupAuthorized = false" />
-  <div v-else :key="sessionUser.id + sessionUser.customer_id + sessionUser.role + customerScope" class="app-shell">
+  <div v-else :key="accessKey + sessionUser.role + customerScope" class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="#/webhooks"><span class="brand-mark">B</span><span>BMSP<span class="brand-sub">SOAR MIDDLEWARE</span></span></a>
-      <label v-if="globalMember" class="workspace-customer">Customer<select v-model="customerScope" @change="changeCustomer"><option value="">ทุก Customer</option><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}</option></select></label>
+      <label v-if="canChooseCustomer" class="workspace-customer">Customer<select :value="customerScope" @change="changeCustomer($event.target.value)"><option value="">{{ globalMember ? 'ทุก Customer' : 'ทุก Customer ที่เข้าถึงได้' }}</option><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}</option></select></label>
       <div class="workspace-label">WORKSPACE</div>
       <a v-if="canWrite" class="nav-item" :class="{ active: activePage === 'create' }" href="#/create" :aria-current="activePage === 'create' ? 'page' : undefined" @click.prevent="createWebhook">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></svg>
@@ -141,7 +143,7 @@ onUnmounted(() => { window.removeEventListener('hashchange', syncPage); window.r
         <MetadataTemplates v-if="activePage === 'metadata'" :api-base="apiBase" :user-role="sessionUser.role" />
         <SessionManagement v-if="activePage === 'sessions'" :api-base="apiBase" :user-role="sessionUser.role" />
         <UserManagement v-if="activePage === 'users' && canUsers" :api-base="apiBase" :current-user="sessionUser" @updated-self="sessionUser = $event" />
-        <RawFiles v-if="activePage === 'rawFiles'" :api-base="apiBase" :user-role="sessionUser.role" />
+        <RawFiles v-if="activePage === 'rawFiles'" :api-base="apiBase" :prefix-domain="prefixDomain" :user-role="sessionUser.role" />
         <CustomerManagement v-if="activePage === 'customers'" :api-base="apiBase" :current-user="sessionUser" @updated-self="sessionUser = $event" @changed="loadCustomers" />
         <footer class="page-footer"><span>BMSP SOAR Middleware</span><span>Integration starts here.</span></footer>
       </main>

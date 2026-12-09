@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import { h, ref, nextTick } from 'vue'
 import { harness } from './helpers/vueHarness.js'
-import { apiFetch, can } from '../src/lib/api.js'
+import { apiFetch, can, getCustomerScope } from '../src/lib/api.js'
 
 const vueURL = pathToFileURL(createRequire(import.meta.url).resolve('vue')).href
 const apiURL = new URL('../src/lib/api.js', import.meta.url).href
@@ -18,13 +18,15 @@ async function compile(path, modify = code => code) {
   return `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
 }
 const loginURL = await compile('../src/components/LoginView.vue')
-const appURL = await compile('../src/App.vue', code => {
+async function appModule(userURL) { return compile('../src/App.vue', code => {
   code = code.replace('import.meta.env.VITE_API_BASE_URL', JSON.stringify('http://test'))
     .replace('import.meta.env.PREFIX_DOMAIN', JSON.stringify('https://public.example'))
     .replace("'./components/LoginView.vue'", JSON.stringify(loginURL))
+  if (userURL) code = code.replace("'./components/UserManagement.vue'", JSON.stringify(userURL))
   for (const name of ['MetadataTemplates', 'SessionManagement', 'WebhookSetup', 'WebhookTester', 'UserManagement', 'AccountModal', 'ThemeToggle', 'RawFiles', 'CustomerManagement']) code = code.replace(`import ${name} from './components/${name}.vue'`, `const ${name} = { render() { return stubH('div', { class: 'stub-${name}' }) } }`)
   return `import { h as stubH } from ${JSON.stringify(vueURL)};\n${code}`
-})
+}) }
+const appURL = await appModule()
 const { default: App } = await import(appURL)
 const flush = async () => { for (let i = 0; i < 20; i++) { await Promise.resolve(); await nextTick() } }
 const textOf = node => String(node.text || '') + node.children.map(textOf).join('')
@@ -82,6 +84,67 @@ test('API client preserves headers and attaches cookie credentials and CSRF prot
     await apiFetch('http://test/api/v1/users', { method: 'PATCH', headers: { 'Content-Type': 'application/json' } })
     assert.equal(can('developer', 'users'), true); assert.equal(can('user', 'delete'), false); assert.equal(can('visitor', 'write'), false); assert.equal(can('visitor', 'test'), false)
   } finally { globalThis.fetch = original }
+})
+
+test('switching the Customer selector replaces User Management data before rendering the new scope', async () => {
+  const originalFetch = globalThis.fetch, originalWindow = globalThis.window, originalDocument = globalThis.Document, originalShadowRoot = globalThis.ShadowRoot
+  globalThis.Document = class {}; globalThis.ShadowRoot = class {}
+  const special = '00000000-0000-4000-8000-000000000001', regular = '00000000-0000-4000-8000-000000000002'
+  const actor = { id: 'global', name: 'Global Admin', email: 'global@example.com', role: 'admin', customer_id: special }
+  const alice = { id: 'alice', name: 'Alice', email: 'alice@example.com', role: 'user', customer_id: regular }
+  const groups = [{ id: special, name: 'BMSP Admin' }, { id: regular, name: 'Default Customer' }]
+  const listeners = new Map(), requests = []
+  globalThis.window = { location: { hash: '#/users', href: 'http://test/#/users' }, addEventListener: (key, fn) => listeners.set(key, fn), removeEventListener: key => listeners.delete(key) }
+  globalThis.fetch = async (url, options) => {
+    const scope = options.headers.get('X-Customer-ID')
+    requests.push({ url, scope })
+    const data = url.endsWith('/auth/me') ? actor : url.endsWith('/health') ? { status: 'ok' } : url.endsWith('/customers') ? groups.filter(group => !scope || group.id === scope) : [actor, alice].filter(user => !scope || user.customer_id === scope)
+    return { ok: true, status: 200, json: async () => data }
+  }
+  const usersURL = await compile('../src/components/UserManagement.vue', code => code.replace("import AccountModal from './AccountModal.vue'", 'const AccountModal = { render() { return null } }'))
+  const { default: ScopedApp } = await import(await appModule(usersURL))
+  const ui = harness(), app = ui.renderer.createApp(ScopedApp)
+  const table = () => ui.find(ui.root, node => node.type === 'table')
+  const selector = () => ui.find(ui.root, node => node.type === 'select')
+  try {
+    app.mount(ui.root); await flush()
+    assert.ok(textOf(table()).includes('Global Admin'))
+    selector().props.onChange({ target: { value: regular } }); await flush()
+    assert.equal(selector().props.value, regular)
+    assert.ok(textOf(table()).includes('Alice'))
+    assert.equal(textOf(table()).includes('Global Admin'), false)
+    assert.equal(textOf(table()).includes('BMSP Admin'), false)
+    assert.equal(requests.filter(request => request.url.endsWith('/users')).at(-1).scope, regular)
+    assert.equal(selector().children.filter(node => node.type === 'option').length, 3, 'workspace selector must retain other customer choices')
+    await listeners.get('focus')(); await flush()
+    assert.equal(selector().props.value, regular, 'session refresh must not clear the selected scope')
+    selector().props.onChange({ target: { value: '' } }); await flush()
+    assert.ok(textOf(table()).includes('Global Admin'))
+    assert.ok(textOf(table()).includes('Alice'))
+  } finally { app.unmount(); globalThis.fetch = originalFetch; globalThis.window = originalWindow; globalThis.Document = originalDocument; globalThis.ShadowRoot = originalShadowRoot }
+})
+
+test('ordinary multi-customer users can switch allowed groups and lose revoked choices on session refresh', async () => {
+  const originalFetch = globalThis.fetch, originalWindow = globalThis.window, originalDocument = globalThis.Document, originalShadowRoot = globalThis.ShadowRoot
+  globalThis.Document = class {}; globalThis.ShadowRoot = class {}
+  const a = '00000000-0000-4000-8000-000000000002', b = '00000000-0000-4000-8000-000000000003'
+  const actor = { id: 'member', name: 'Member', role: 'user', customer_id: a, customer_ids: [a, b] }
+  const listeners = new Map()
+  globalThis.window = { location: { hash: '#/webhooks', href: 'http://test/#/webhooks' }, addEventListener: (key, fn) => listeners.set(key, fn), removeEventListener: key => listeners.delete(key) }
+  globalThis.fetch = async url => ({ ok: true, status: 200, json: async () => url.endsWith('/auth/me') ? { ...actor, customer_ids: [...actor.customer_ids] } : url.endsWith('/customers') ? [{ id: a, name: 'Customer A' }, { id: b, name: 'Customer B' }].filter(group => actor.customer_ids.includes(group.id)) : { status: 'ok' } })
+  const ui = harness(), app = ui.renderer.createApp(App)
+  try {
+    app.mount(ui.root); await flush()
+    let selector = ui.find(ui.root, node => node.type === 'select')
+    assert.ok(selector, 'multi-group users must have a customer selector even without BMSP membership')
+    assert.equal(selector.children.filter(node => node.type === 'option').length, 3)
+    selector.props.onChange({ target: { value: b } }); await flush()
+    assert.equal(getCustomerScope(), b)
+    actor.customer_ids = [a]
+    await listeners.get('focus')(); await flush()
+    assert.equal(getCustomerScope(), '')
+    assert.equal(ui.find(ui.root, node => node.type === 'select'), undefined)
+  } finally { app.unmount(); globalThis.fetch = originalFetch; globalThis.window = originalWindow; globalThis.Document = originalDocument; globalThis.ShadowRoot = originalShadowRoot }
 })
 
 test('Register is hidden until SECRET verification; expired proof returns to SECRET form', async () => {

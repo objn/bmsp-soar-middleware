@@ -28,23 +28,26 @@ import (
 )
 
 const cookieName = "bmsp_session"
-const userColumns = `id,email,name,role,created_at,customer_id`
+const userColumns = `id,email,name,role,created_at,customer_id,` + userAccessColumns
 
 type User struct {
-	CustomerID string    `json:"customer_id"`
-	ID         string    `json:"id"`
-	Email      string    `json:"email"`
-	Name       string    `json:"name"`
-	Role       string    `json:"role"`
-	CreatedAt  time.Time `json:"created_at"`
+	CustomerIDs []string  `json:"customer_ids"`
+	Manageable  *bool     `json:"can_manage,omitempty"`
+	CustomerID  string    `json:"customer_id"`
+	ID          string    `json:"id"`
+	Email       string    `json:"email"`
+	Name        string    `json:"name"`
+	Role        string    `json:"role"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 type input struct {
-	CustomerID      string `json:"customer_id"`
-	Email           string `json:"email"`
-	Name            string `json:"name"`
-	Password        string `json:"password"`
-	CurrentPassword string `json:"current_password"`
-	Role            string `json:"role"`
+	CustomerIDs     *[]string `json:"customer_ids"`
+	CustomerID      string    `json:"customer_id"`
+	Email           string    `json:"email"`
+	Name            string    `json:"name"`
+	Password        string    `json:"password"`
+	CurrentPassword string    `json:"current_password"`
+	Role            string    `json:"role"`
 }
 type contextKey struct{}
 type identity struct {
@@ -81,8 +84,10 @@ func Can(role, permission string) bool {
 	return false
 }
 func CanManage(actor User, target User) bool {
-	if actor.CustomerID != tenant.BMSP && actor.CustomerID != target.CustomerID {
-		return false
+	for _, id := range accessIDs(target) {
+		if !hasCustomer(actor, id) {
+			return false
+		}
 	}
 	if target.CustomerID == tenant.BMSP && (actor.CustomerID != tenant.BMSP || actor.Role != "admin") {
 		return false
@@ -95,7 +100,11 @@ func current(r *http.Request) identity {
 }
 func scan(row interface{ Scan(...any) error }) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.CreatedAt, &u.CustomerID)
+	var access []byte
+	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.CreatedAt, &u.CustomerID, &access)
+	if err == nil {
+		err = decodeAccess(&u, access)
+	}
 	return u, err
 }
 func hash(value string) string {
@@ -139,7 +148,7 @@ func (h *Handler) Require(permission string) func(http.Handler) http.Handler {
 				return
 			}
 			key := hash(cookie.Value)
-			u, err := scan(h.db.QueryRowContext(r.Context(), `SELECT u.id,u.email,u.name,u.role,u.created_at,u.customer_id FROM bmsp_middleware_sessions s JOIN bmsp_middleware_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()`, key))
+			u, err := scan(h.db.QueryRowContext(r.Context(), `SELECT u.id,u.email,u.name,u.role,u.created_at,u.customer_id,`+strings.ReplaceAll(userAccessColumns, "bmsp_middleware_users.id", "u.id")+` FROM bmsp_middleware_sessions s JOIN bmsp_middleware_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()`, key))
 			if errors.Is(err, sql.ErrNoRows) {
 				response.Error(w, 401, "session expired; please login")
 				return
@@ -152,10 +161,10 @@ func (h *Handler) Require(permission string) func(http.Handler) http.Handler {
 				response.Error(w, 403, "permission denied")
 				return
 			}
-			ctx := tenant.With(r.Context(), u.CustomerID, u.CustomerID == tenant.BMSP)
-			if selected := r.Header.Get("X-Customer-ID"); selected != "" && !strings.HasPrefix(r.URL.Path, "/api/v1/customers") && !strings.HasPrefix(r.URL.Path, "/api/v1/auth/") {
-				if u.CustomerID != tenant.BMSP {
-					response.Error(w, 403, "only BMSP Admin members can switch customer scope")
+			ctx := tenant.WithAccess(r.Context(), u.CustomerID, accessIDs(u), u.CustomerID == tenant.BMSP)
+			if selected := r.Header.Get("X-Customer-ID"); selected != "" && !strings.HasPrefix(r.URL.Path, "/api/v1/auth/") {
+				if !hasCustomer(u, selected) {
+					response.Error(w, 403, "customer access denied")
 					return
 				}
 				if !uuid(selected) {
@@ -356,7 +365,7 @@ func (h *Handler) Setup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !validProfile(v) || !validPassword(v.Password) || v.Role != "" || v.CustomerID != "" {
+	if !validProfile(v) || !validPassword(v.Password) || v.Role != "" || v.CustomerID != "" || v.CustomerIDs != nil {
 		response.Error(w, 400, "valid name/email and password of 12 characters (max 72 bytes) required")
 		return
 	}
@@ -435,6 +444,10 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 401, "invalid email or password")
 		return
 	}
+	if err = loadUserAccess(r.Context(), tx, &u); err != nil {
+		h.fail(w, err)
+		return
+	}
 	// Replace any existing session represented by this browser's cookie.
 	if old, e := r.Cookie(cookieName); e == nil {
 		if _, err = tx.ExecContext(r.Context(), `DELETE FROM bmsp_middleware_sessions WHERE token_hash=$1`, hash(old.Value)); err != nil {
@@ -463,7 +476,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.db.QueryContext(r.Context(), `SELECT `+userColumns+` FROM bmsp_middleware_users WHERE `+tenant.Filter(r.Context(), "customer_id")+` ORDER BY created_at DESC,id`)
+	rows, err := h.db.QueryContext(r.Context(), `SELECT `+userColumns+` FROM bmsp_middleware_users WHERE (`+tenant.Filter(r.Context(), "customer_id")+` OR EXISTS(SELECT 1 FROM bmsp_middleware_user_customers visible WHERE visible.user_id=bmsp_middleware_users.id AND `+tenant.Filter(r.Context(), "visible.customer_id")+`)) ORDER BY created_at DESC,id`)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -476,6 +489,16 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, err)
 			return
 		}
+		manageable := CanManage(current(r).User, u)
+		u.Manageable = &manageable
+		// List only grant IDs visible to this actor; management checks use the full set.
+		visible := []string{}
+		for _, id := range u.CustomerIDs {
+			if hasCustomer(current(r).User, id) {
+				visible = append(visible, id)
+			}
+		}
+		u.CustomerIDs = visible
 		users = append(users, u)
 	}
 	if err = rows.Err(); err != nil {
@@ -510,16 +533,34 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "valid name/email, role and password of 12 characters (max 72 bytes) required")
 		return
 	}
+	access, ok := h.requestedAccess(w, r, actor, v.CustomerID, v.CustomerIDs, User{CustomerID: v.CustomerID}, h.db)
+	if !ok {
+		return
+	}
 	password, err := bcrypt.GenerateFromPassword([]byte(v.Password), 12)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	u, err := scan(h.db.QueryRowContext(r.Context(), `INSERT INTO bmsp_middleware_users(email,name,password_hash,role,customer_id) VALUES($1,$2,$3,$4,$5) RETURNING `+userColumns, v.Email, v.Name, string(password), v.Role, v.CustomerID))
+	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
+	defer tx.Rollback()
+	u, err := scan(tx.QueryRowContext(r.Context(), `INSERT INTO bmsp_middleware_users(email,name,password_hash,role,customer_id) VALUES($1,$2,$3,$4,$5) RETURNING `+userColumns, v.Email, v.Name, string(password), v.Role, v.CustomerID))
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	if err = saveUserAccess(r.Context(), tx, u.ID, u.CustomerID, access); err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	u.CustomerIDs = access
 	response.JSON(w, 201, u)
 }
 func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) { h.update(w, r, false) }
@@ -559,6 +600,10 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, self bool) {
 		h.fail(w, err)
 		return
 	}
+	if err = loadUserAccess(r.Context(), tx, &target); err != nil {
+		h.fail(w, err)
+		return
+	}
 	if !self && !CanManage(actor, target) {
 		response.Error(w, 403, "Developer cannot modify Admin accounts")
 		return
@@ -571,9 +616,13 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, self bool) {
 			response.Error(w, 403, "only BMSP Admin with Admin role can transfer users")
 			return
 		}
-		if !h.allowedCustomer(w, r, actor, v.CustomerID) {
+		if !h.allowedCustomer(w, r, actor, v.CustomerID, tx) {
 			return
 		}
+	}
+	access, ok := h.requestedAccess(w, r, actor, v.CustomerID, v.CustomerIDs, target, tx)
+	if !ok {
+		return
 	}
 	if v.Role == "" {
 		v.Role = target.Role
@@ -622,6 +671,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, self bool) {
 		h.fail(w, err)
 		return
 	}
+	if err = saveUserAccess(r.Context(), tx, u.ID, u.CustomerID, access); err != nil {
+		h.fail(w, err)
+		return
+	}
+	u.CustomerIDs = access
 	token := ""
 	rotateSelf := v.Password != "" && target.ID == actor.ID
 	if v.Password != "" {

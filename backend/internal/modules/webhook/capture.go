@@ -51,19 +51,18 @@ func (s *Service) startCapture(ctx context.Context, token string, methods ...str
 }
 
 func captureAllowed(ctx context.Context, state CaptureState) bool {
-	scope, ok := tenant.Current(ctx)
-	return !ok || scope.Global || scope.CustomerID == state.CustomerID
+	return tenant.Allows(ctx, state.CustomerID)
 }
 
 // Check both saved routes and draft captures before any management action.
 func (s *Service) guardToken(ctx context.Context, token string) error {
-	scope, ok := tenant.Current(ctx)
+	_, ok := tenant.Current(ctx)
 	if !ok {
 		return nil
 	}
 	endpoint, err := s.Authenticate(tenant.Unscoped(ctx), token)
 	if err == nil {
-		if !scope.Global && endpoint.CustomerID != scope.CustomerID {
+		if !tenant.Allows(ctx, endpoint.CustomerID) {
 			return ErrToken
 		}
 		return nil

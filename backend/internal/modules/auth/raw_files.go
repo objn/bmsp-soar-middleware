@@ -19,6 +19,22 @@ import (
 
 const maxFileBytes = 1 << 20
 
+func newFileToken() (string, error) {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return "", err
+	}
+	return hash(hex.EncodeToString(secret)), nil
+}
+func (h *Handler) GenerateRawFileToken(w http.ResponseWriter, r *http.Request) {
+	token, err := newFileToken()
+	if err != nil {
+		h.fileError(w, err)
+		return
+	}
+	response.JSON(w, 200, map[string]string{"token": token})
+}
+
 type rawFile struct {
 	ID         string    `json:"id"`
 	CustomerID string    `json:"customer_id"`
@@ -115,6 +131,7 @@ func (h *Handler) RawFiles(w http.ResponseWriter, r *http.Request) {
 	var v struct {
 		Name    string  `json:"name"`
 		Content *string `json:"content"`
+		Token   string  `json:"token"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 6*maxFileBytes+4096)
 	defer r.Body.Close()
@@ -124,6 +141,13 @@ func (h *Handler) RawFiles(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "valid filename and content of at most 1 MiB required")
 		return
 	}
+	if v.Token != "" {
+		decoded, err := hex.DecodeString(v.Token)
+		if id != "" || err != nil || len(decoded) != 32 || strings.ToLower(v.Token) != v.Token {
+			response.Error(w, 400, "token must be a lowercase SHA-256 hex value and is only accepted when creating a file")
+			return
+		}
+	}
 	var row *sql.Row
 	status := 200
 	if id == "" {
@@ -131,12 +155,15 @@ func (h *Handler) RawFiles(w http.ResponseWriter, r *http.Request) {
 			response.Error(w, 400, "filename required")
 			return
 		}
-		secret := make([]byte, 32)
-		if _, err := rand.Read(secret); err != nil {
-			h.fileError(w, err)
-			return
+		if v.Token == "" {
+			var err error
+			v.Token, err = newFileToken()
+			if err != nil {
+				h.fileError(w, err)
+				return
+			}
 		}
-		row = h.db.QueryRowContext(r.Context(), `INSERT INTO bmsp_middleware_raw_files(customer_id,name,token,content) VALUES($1,$2,$3,$4) RETURNING `+fileColumns, tenant.ID(r.Context()), v.Name, hash(hex.EncodeToString(secret)), *v.Content)
+		row = h.db.QueryRowContext(r.Context(), `INSERT INTO bmsp_middleware_raw_files(customer_id,name,token,content) VALUES($1,$2,$3,$4) RETURNING `+fileColumns, tenant.ID(r.Context()), v.Name, v.Token, *v.Content)
 		status = 201
 	} else {
 		expression := "$3"
@@ -147,18 +174,48 @@ func (h *Handler) RawFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := scanFile(row)
 	if err != nil {
+		var pg *pgconn.PgError
+		if id == "" && errors.As(err, &pg) && pg.Code == "23505" {
+			// Return only the conflicting file in the write customer. A global
+			// list may contain identical filenames belonging to other customers.
+			existing, lookupErr := scanFile(h.db.QueryRowContext(r.Context(), `SELECT id,customer_id,name,token,'' AS content,octet_length(content),created_at,updated_at FROM bmsp_middleware_raw_files WHERE customer_id=$1 AND name=$2`, tenant.ID(r.Context()), v.Name))
+			if lookupErr == nil {
+				response.JSON(w, 409, map[string]any{"error": "filename already exists in this customer", "existing_file": existing})
+				return
+			}
+			response.Error(w, 409, "file token already in use; generate a new token")
+			return
+		}
 		h.fileError(w, err)
 		return
 	}
 	response.JSON(w, status, f)
 }
 
-// ExternalRawFile uses a per-file credential and an exact, case-sensitive name.
+// ExternalRawFile requires an authenticated identity, role permission, permitted
+// customer scope, and an exact filename / per-file hash pair.
 func (h *Handler) ExternalRawFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if h == nil {
 		response.Error(w, 503, "raw files unavailable")
+		return
+	}
+	actor := current(r).User
+	if actor.ID == "" {
+		response.Error(w, 401, "login required")
+		return
+	}
+	permission := "read"
+	if r.Method != http.MethodGet {
+		permission = "write"
+	}
+	if !Can(actor.Role, permission) {
+		response.Error(w, 403, "permission denied")
+		return
+	}
+	if _, ok := tenant.Current(r.Context()); !ok {
+		response.Error(w, 401, "authenticated customer scope required")
 		return
 	}
 	name := chi.URLParam(r, "name")
@@ -168,9 +225,24 @@ func (h *Handler) ExternalRawFile(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 401, "valid auth header and exact filename required")
 		return
 	}
+	var customerID string
+	err = h.db.QueryRowContext(r.Context(), `SELECT customer_id FROM bmsp_middleware_raw_files WHERE name=$1 AND token=$2`, name, token).Scan(&customerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		response.Error(w, 401, "invalid file credential or filename")
+		return
+	}
+	if err != nil {
+		h.fileError(w, err)
+		return
+	}
+	if !tenant.Allows(r.Context(), customerID) {
+		response.Error(w, 403, "customer access denied")
+		return
+	}
+	scope := tenant.Filter(r.Context(), "customer_id")
 	if r.Method == "GET" {
 		var content string
-		err = h.db.QueryRowContext(r.Context(), `SELECT content FROM bmsp_middleware_raw_files WHERE name=$1 AND token=$2`, name, token).Scan(&content)
+		err = h.db.QueryRowContext(r.Context(), `SELECT content FROM bmsp_middleware_raw_files WHERE name=$1 AND token=$2 AND `+scope, name, token).Scan(&content)
 		if errors.Is(err, sql.ErrNoRows) {
 			response.Error(w, 401, "invalid file credential or filename")
 			return
@@ -203,7 +275,7 @@ func (h *Handler) ExternalRawFile(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "PATCH" {
 		expression = "content || $3"
 	}
-	result, err := h.db.ExecContext(r.Context(), `UPDATE bmsp_middleware_raw_files SET content=`+expression+`,updated_at=NOW() WHERE name=$1 AND token=$2`, name, token, string(body))
+	result, err := h.db.ExecContext(r.Context(), `UPDATE bmsp_middleware_raw_files SET content=`+expression+`,updated_at=NOW() WHERE name=$1 AND token=$2 AND `+scope, name, token, string(body))
 	if err != nil {
 		h.fileError(w, err)
 		return

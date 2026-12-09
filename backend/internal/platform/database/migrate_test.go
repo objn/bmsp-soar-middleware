@@ -64,6 +64,15 @@ func TestCustomerUpgradeOnlyBootstrapsFirstUserOnce(t *testing.T) {
 	if owner != "00000000-0000-4000-8000-000000000002" {
 		t.Fatal("legacy resource has wrong customer")
 	}
+	execSQL(t, db, `INSERT INTO bmsp_middleware_customers(id,name) VALUES('00000000-0000-4000-8000-000000000003','Extra')`)
+	execSQL(t, db, `INSERT INTO bmsp_middleware_user_customers(user_id,customer_id) SELECT id,'00000000-0000-4000-8000-000000000003' FROM bmsp_middleware_users WHERE email='second@example.com'`)
+	if err := Migrate(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	var grants int
+	if err := db.QueryRow(`SELECT count(*) FROM bmsp_middleware_user_customers`).Scan(&grants); err != nil || grants != 1 {
+		t.Fatal("migration changed existing customer access grants")
+	}
 }
 
 func execSQL(t *testing.T, db *sql.DB, query string) {

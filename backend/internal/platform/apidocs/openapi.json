@@ -30,7 +30,7 @@
     },
     {
       "name": "User management",
-      "description": "Admin and Developer operate within their Customer. BMSP Admin members have global visibility; special-group membership changes require both BMSP membership and Admin role."
+      "description": "Admin and Developer operate within their assigned Customer groups. BMSP Admin members have global visibility; special-group membership changes require both BMSP membership and Admin role."
     },
     {
       "name": "Webhook sessions",
@@ -459,7 +459,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       },
@@ -553,7 +553,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -662,7 +662,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       },
@@ -739,7 +739,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -811,7 +811,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       }
@@ -909,7 +909,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -997,7 +997,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -1065,7 +1065,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "security": [
@@ -1116,7 +1116,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       },
@@ -1154,7 +1154,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "description": " Roles: GET configuration/sample allows all roles; create/update/test allows Admin, Developer, User; deletion allows Admin and Developer only."
@@ -1498,7 +1498,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       },
@@ -1561,7 +1561,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       }
@@ -1637,7 +1637,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       },
@@ -1683,7 +1683,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       }
@@ -1957,7 +1957,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       },
@@ -2052,7 +2052,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       }
@@ -2160,7 +2160,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       },
@@ -2247,7 +2247,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       },
@@ -2280,7 +2280,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "requestBody": {
@@ -2445,7 +2445,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       },
@@ -2540,7 +2540,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       }
@@ -2636,7 +2636,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "requestBody": {
@@ -2733,7 +2733,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       }
@@ -2824,7 +2824,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ]
       }
@@ -2849,7 +2849,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "responses": {
@@ -2899,7 +2899,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           },
           {
             "in": "header",
@@ -2934,7 +2934,22 @@
             "description": "Not found in customer"
           },
           "409": {
-            "description": "Duplicate or resource is in use"
+            "description": "A file with the same name already exists in the write customer. No content is modified. The existing_file metadata identifies the exact file for an explicit, confirmed PUT replacement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "existing_file": {
+                      "$ref": "#/components/schemas/RawFile"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -2980,7 +2995,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "responses": {
@@ -3027,7 +3042,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           },
           {
             "in": "header",
@@ -3078,7 +3093,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           },
           {
             "in": "header",
@@ -3146,7 +3161,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           },
           {
             "in": "header",
@@ -3214,7 +3229,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           },
           {
             "in": "header",
@@ -3283,6 +3298,7 @@
         "summary": "Read raw file",
         "security": [
           {
+            "CookieAuth": [],
             "RawFileAuth": []
           }
         ],
@@ -3298,12 +3314,28 @@
             }
           },
           "401": {
-            "description": "Invalid credential or filename"
+            "description": "Missing, invalid, expired or logged-out session; or invalid file hash / filename."
           },
           "413": {
             "description": "File exceeds 1 MiB"
+          },
+          "403": {
+            "description": "Customer access, selected scope or Role denied; or Origin / CSRF protection failed."
           }
-        }
+        },
+        "description": "Login through POST /api/v1/auth/login and send the resulting bmsp_session cookie together with auth: <file-hash>. Customer access and Role are checked on every request. Hash alone grants no access. GET requires read permission; mutations require write permission and X-CSRF-Protection: 1.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional scope within the user assigned customers. The file must belong to the selected scope."
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -3312,6 +3344,7 @@
         "summary": "Replace file content",
         "security": [
           {
+            "CookieAuth": [],
             "RawFileAuth": []
           }
         ],
@@ -3320,10 +3353,13 @@
             "description": "Success"
           },
           "401": {
-            "description": "Invalid credential or filename"
+            "description": "Missing, invalid, expired or logged-out session; or invalid file hash / filename."
           },
           "413": {
             "description": "File exceeds 1 MiB"
+          },
+          "403": {
+            "description": "Customer access, selected scope or Role denied; or Origin / CSRF protection failed."
           }
         },
         "requestBody": {
@@ -3335,7 +3371,31 @@
               }
             }
           }
-        }
+        },
+        "description": "Login through POST /api/v1/auth/login and send the resulting bmsp_session cookie together with auth: <file-hash>. Customer access and Role are checked on every request. Hash alone grants no access. GET requires read permission; mutations require write permission and X-CSRF-Protection: 1.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional scope within the user assigned customers. The file must belong to the selected scope."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -3344,6 +3404,7 @@
         "summary": "Replace file content",
         "security": [
           {
+            "CookieAuth": [],
             "RawFileAuth": []
           }
         ],
@@ -3352,10 +3413,13 @@
             "description": "Success"
           },
           "401": {
-            "description": "Invalid credential or filename"
+            "description": "Missing, invalid, expired or logged-out session; or invalid file hash / filename."
           },
           "413": {
             "description": "File exceeds 1 MiB"
+          },
+          "403": {
+            "description": "Customer access, selected scope or Role denied; or Origin / CSRF protection failed."
           }
         },
         "requestBody": {
@@ -3367,7 +3431,31 @@
               }
             }
           }
-        }
+        },
+        "description": "Login through POST /api/v1/auth/login and send the resulting bmsp_session cookie together with auth: <file-hash>. Customer access and Role are checked on every request. Hash alone grants no access. GET requires read permission; mutations require write permission and X-CSRF-Protection: 1.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional scope within the user assigned customers. The file must belong to the selected scope."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ]
       },
       "patch": {
         "tags": [
@@ -3376,6 +3464,7 @@
         "summary": "Atomically append bytes without inserting a newline",
         "security": [
           {
+            "CookieAuth": [],
             "RawFileAuth": []
           }
         ],
@@ -3384,10 +3473,13 @@
             "description": "Success"
           },
           "401": {
-            "description": "Invalid credential or filename"
+            "description": "Missing, invalid, expired or logged-out session; or invalid file hash / filename."
           },
           "413": {
             "description": "File exceeds 1 MiB"
+          },
+          "403": {
+            "description": "Customer access, selected scope or Role denied; or Origin / CSRF protection failed."
           }
         },
         "requestBody": {
@@ -3399,7 +3491,31 @@
               }
             }
           }
-        }
+        },
+        "description": "Login through POST /api/v1/auth/login and send the resulting bmsp_session cookie together with auth: <file-hash>. Customer access and Role are checked on every request. Hash alone grants no access. GET requires read permission; mutations require write permission and X-CSRF-Protection: 1.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Customer-ID",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional scope within the user assigned customers. The file must belong to the selected scope."
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ]
       }
     },
     "/api/v1/customers": {
@@ -3422,7 +3538,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           }
         ],
         "responses": {
@@ -3472,7 +3588,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           },
           {
             "in": "header",
@@ -3563,7 +3679,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           },
           {
             "in": "header",
@@ -3641,7 +3757,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Optional customer scope for BMSP Admin members only. Omit for global visibility. Creates belong to selected customer, or BMSP Admin when no scope is selected."
+            "description": "Optional scope for an assigned customer. Omit to read all permitted groups and create in the primary customer. BMSP Admin members may select any group."
           },
           {
             "in": "header",
@@ -3670,6 +3786,57 @@
           },
           "409": {
             "description": "Duplicate or resource is in use"
+          }
+        }
+      }
+    },
+    "/api/v1/raw-files/token": {
+      "post": {
+        "tags": [
+          "Raw Files"
+        ],
+        "summary": "Generate a SHA-256 auth hash before creating a file",
+        "description": "Requires write permission. Does not create or reserve a file. Pass the returned token to POST /api/v1/raw-files to persist the same hash.",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Generated auth hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Write permission required"
           }
         }
       }
@@ -4206,7 +4373,22 @@
           "customer_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Single customer membership. Transfers require BMSP Admin membership and Admin role."
+            "description": "Primary customer membership. Transfers require BMSP Admin membership and Admin role. Primary BMSP Admin membership grants global visibility; additional grants do not."
+          },
+          "customer_ids": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Accessible customer groups including the primary group. BMSP Admin with Admin role may replace this list. Omit to preserve additional grants; an empty list keeps only the primary group. Normal accounts cannot include the special BMSP group."
+          },
+          "can_manage": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "Included in user lists. True only when the caller may edit this identity across all its assigned groups."
           }
         }
       },
@@ -4296,7 +4478,17 @@
           "customer_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Single customer membership. Transfers require BMSP Admin membership and Admin role."
+            "description": "Primary customer membership. Transfers require BMSP Admin membership and Admin role. Primary BMSP Admin membership grants global visibility; additional grants do not."
+          },
+          "customer_ids": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Accessible customer groups including the primary group. BMSP Admin with Admin role may replace this list. Omit to preserve additional grants; an empty list keeps only the primary group. Normal accounts cannot include the special BMSP group."
           }
         }
       },
@@ -4338,7 +4530,17 @@
           "customer_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Single customer membership. Transfers require BMSP Admin membership and Admin role."
+            "description": "Primary customer membership. Transfers require BMSP Admin membership and Admin role. Primary BMSP Admin membership grants global visibility; additional grants do not."
+          },
+          "customer_ids": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Accessible customer groups including the primary group. BMSP Admin with Admin role may replace this list. Omit to preserve additional grants; an empty list keeps only the primary group. Normal accounts cannot include the special BMSP group."
           }
         }
       },
@@ -4880,6 +5082,11 @@
           "content": {
             "type": "string",
             "description": "UTF-8 text, no NUL, at most 1 MiB after appending."
+          },
+          "token": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Optional pre-generated auth hash, accepted only when creating a file. Omit for automatic generation. Existing file hashes cannot be changed."
           }
         }
       },
@@ -4962,7 +5169,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "auth",
-        "description": "64-character per-file SHA-256 token; exact filename also required."
+        "description": "Per-file SHA-256 hash in the auth header. Must be combined with an active login session cookie, permission to the file customer, the appropriate Role, and the exact filename."
       }
     }
   }
